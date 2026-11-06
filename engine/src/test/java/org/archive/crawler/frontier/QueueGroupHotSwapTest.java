@@ -27,8 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
@@ -95,6 +97,7 @@ public class QueueGroupHotSwapTest {
     /** A minimal in-memory frontier exposing the queue-group hooks. */
     static class TestFrontier extends WorkQueueFrontier {
         final Map<String, WorkQueue> queues = new HashMap<String, WorkQueue>();
+        final Queue<String> retiredQueues = new LinkedList<String>();
 
         TestFrontier() {
             readyClassQueues = new LinkedBlockingQueue<String>();
@@ -172,7 +175,7 @@ public class QueueGroupHotSwapTest {
 
         @Override
         protected Queue<String> getRetiredQueues() {
-            return null;
+            return retiredQueues;
         }
 
         @Override
@@ -239,6 +242,36 @@ public class QueueGroupHotSwapTest {
 
         assertSame(rxGroup, mgr.groupFor("a.example.org"));
         assertNull(mgr.groupFor("a.example.net"));
+    }
+
+    @Test
+    public void testQueueGroupReportShowsConfiguredMembersAfterHotSwap() {
+        assertTrue(mgr.addHostMember("g1", "new.example.com"));
+        assertTrue(mgr.addRegexMember("g1", ".*\\.example\\.org"));
+        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+
+        String report = queueGroupReport();
+
+        assertTrue(report.contains("configured members by host (1):\n"
+                + "     - new.example.com"));
+        assertTrue(report.contains("configured members by regex (1):\n"
+                + "     - .*\\.example\\.org"));
+        assertTrue(report.contains("configured members by surt (3):"));
+        assertTrue(report.contains("     - eu,europa,op,"));
+
+        assertTrue(mgr.removeSurtMember("g1", "eu,europa,op,"));
+
+        report = queueGroupReport();
+        assertTrue(report.contains("configured members by surt (2):"));
+        assertFalse(report.contains("     - eu,europa,op,"));
+    }
+
+    private String queueGroupReport() {
+        StringWriter stringWriter = new StringWriter();
+        PrintWriter writer = new PrintWriter(stringWriter);
+        frontier.appendQueueGroupReport(writer);
+        writer.flush();
+        return stringWriter.toString();
     }
 
     @Test
@@ -494,6 +527,42 @@ public class QueueGroupHotSwapTest {
 
         assertEquals(0, group.getWaitingCount());
         assertTrue(frontier.ready().contains("eu,europa,data,"));
+    }
+
+    @Test
+    public void testRetiredParkedQueueRemovedFromGroupLeavesNoGhostEntry() {
+        StubQueue holder = frontier.addQueue("eu,europa,commission,");
+        StubQueue parked = frontier.addQueue("eu,europa,data,");
+        frontier.groupFor(holder);
+        frontier.groupFor(parked);
+        group.acquire();
+        holder.setAcquiredGroup(group);
+        group.park("eu,europa,data,");
+
+        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        frontier.retireQueue(parked);
+
+        assertEquals(0, group.getWaitingCount());
+        frontier.releaseGroup(holder, 1_000_000L, 0);
+        frontier.wakeParkedGroupQueues(System.currentTimeMillis());
+        assertFalse(frontier.ready().contains("eu,europa,data,"));
+    }
+
+    @Test
+    public void testRetiredParkedQueueStillInGroupLeavesNoWaitingEntry() {
+        StubQueue holder = frontier.addQueue("eu,europa,commission,");
+        StubQueue parked = frontier.addQueue("eu,europa,data,");
+        frontier.groupFor(holder);
+        frontier.groupFor(parked);
+        group.acquire();
+        holder.setAcquiredGroup(group);
+        group.park("eu,europa,data,");
+
+        frontier.retireQueue(parked);
+
+        assertEquals(0, group.getWaitingCount());
+        frontier.releaseGroup(holder, 1_000_000L, 0);
+        assertFalse(frontier.ready().contains("eu,europa,data,"));
     }
 
     @Test
