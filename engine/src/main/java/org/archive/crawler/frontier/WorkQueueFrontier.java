@@ -1557,7 +1557,7 @@ implements Closeable,
             writer.print("\n              Queue groups: ");
             writer.print(queueGroupCount);
             writer.print("\n");
-            writer.print("            Grouped queues: ");
+            writer.print("                Grouped queues: ");
             writer.print(groupedQueueCount);
             writer.print("\n");
         }
