@@ -21,6 +21,7 @@ package org.archive.crawler.frontier;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 import org.archive.modules.CrawlURI;
@@ -85,14 +86,23 @@ public class QueueGroup implements Serializable {
     /** Human-readable, unique name of the group (e.g. "europa_eu"). */
     protected String name;
 
+    /*
+     * The matcher lists are modified at runtime (scripting console) while the
+     * frontier thread iterates them in matches(): they must be safe for
+     * concurrent modification, hence copy-on-write lists.
+     */
+
     /** Exact host member matchers (see class javadoc). */
-    protected List<String> groupMembersByHost = new ArrayList<String>();
+    protected List<String> groupMembersByHost =
+            new CopyOnWriteArrayList<String>();
 
     /** Regex member matchers, matched against the host part of the classKey. */
-    protected List<Pattern> groupMembersByRegex = new ArrayList<Pattern>();
+    protected List<Pattern> groupMembersByRegex =
+            new CopyOnWriteArrayList<Pattern>();
 
     /** SURT-prefix member matchers, matched against the classKey. */
-    protected List<String> groupMembersBySurt = new ArrayList<String>();
+    protected List<String> groupMembersBySurt =
+            new CopyOnWriteArrayList<String>();
 
     /**
      * Optional DecideRule member matcher, evaluated against the real
@@ -171,8 +181,8 @@ public class QueueGroup implements Serializable {
 
     public void setGroupMembersByHost(List<String> groupMembersByHost) {
         this.groupMembersByHost = (groupMembersByHost != null)
-                ? new ArrayList<String>(groupMembersByHost)
-                : new ArrayList<String>();
+                ? new CopyOnWriteArrayList<String>(groupMembersByHost)
+                : new CopyOnWriteArrayList<String>();
     }
 
     public List<Pattern> getGroupMembersByRegex() {
@@ -181,8 +191,8 @@ public class QueueGroup implements Serializable {
 
     public void setGroupMembersByRegex(List<Pattern> groupMembersByRegex) {
         this.groupMembersByRegex = (groupMembersByRegex != null)
-                ? new ArrayList<Pattern>(groupMembersByRegex)
-                : new ArrayList<Pattern>();
+                ? new CopyOnWriteArrayList<Pattern>(groupMembersByRegex)
+                : new CopyOnWriteArrayList<Pattern>();
     }
 
     public List<String> getGroupMembersBySurt() {
@@ -191,8 +201,8 @@ public class QueueGroup implements Serializable {
 
     public void setGroupMembersBySurt(List<String> groupMembersBySurt) {
         this.groupMembersBySurt = (groupMembersBySurt != null)
-                ? new ArrayList<String>(groupMembersBySurt)
-                : new ArrayList<String>();
+                ? new CopyOnWriteArrayList<String>(groupMembersBySurt)
+                : new CopyOnWriteArrayList<String>();
     }
 
     public DecideRule getGroupMembersByDecideRule() {

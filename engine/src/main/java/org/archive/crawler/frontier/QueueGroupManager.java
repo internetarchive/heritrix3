@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 import org.archive.modules.CrawlURI;
@@ -68,6 +69,17 @@ public class QueueGroupManager implements Serializable {
     protected ConcurrentHashMap<String, String> persistedMembership =
             new ConcurrentHashMap<String, String>();
 
+    /**
+     * Incremented on every invalidation (see {@link #clearCache()}). A lookup
+     * only publishes its answer in the cache if this did not change while it
+     * was computing it; otherwise the answer may predate a membership change
+     * made at runtime and is recomputed.
+     */
+    private final AtomicLong version = new AtomicLong();
+
+    /** Max recomputations of a lookup racing with membership changes. */
+    private static final int MAX_RESOLVE_ATTEMPTS = 5;
+
     public QueueGroupManager() {
     }
 
@@ -89,9 +101,22 @@ public class QueueGroupManager implements Serializable {
     }
 
     public void clearCache() {
+        version.incrementAndGet();
         cache().clear();
         if (persistedMembership != null) {
             persistedMembership.clear();
+        }
+    }
+
+    /**
+     * Publish a resolution (a group, or {@code null} for "no group") in the
+     * cache. Must be called holding this manager's lock.
+     */
+    private void commit(String classKey, QueueGroup found) {
+        cache().put(classKey, found == null ? NONE : found);
+        if (found != null) {
+            found.noteMember(classKey);
+            persistedMembership().put(classKey, found.getName());
         }
     }
 
@@ -163,19 +188,29 @@ public class QueueGroupManager implements Serializable {
         if (cached != null) {
             return cached == NONE ? null : cached;
         }
-        QueueGroup found = null;
-        for (QueueGroup g : groups) {
-            if (g.matches(classKey)) {
-                found = g;
-                break;
+        for (int attempt = 1; ; attempt++) {
+            long seen = version.get();
+            QueueGroup found = null;
+            for (QueueGroup g : groups) {
+                if (g.matches(classKey)) {
+                    found = g;
+                    break;
+                }
+            }
+            // The mutators hold this lock for the whole change, so checking
+            // the version under it guarantees no change slipped in between
+            // the matching above and the publication below.
+            synchronized (this) {
+                if (seen == version.get()) {
+                    commit(classKey, found);
+                    return found;
+                }
+                if (attempt >= MAX_RESOLVE_ATTEMPTS) {
+                    // keep racing with changes: answer, but do not cache
+                    return found;
+                }
             }
         }
-        cache().put(classKey, found == null ? NONE : found);
-        if (found != null) {
-            found.noteMember(classKey);
-            persistedMembership().put(classKey, found.getName());
-        }
-        return found;
     }
 
     /**
@@ -204,23 +239,33 @@ public class QueueGroupManager implements Serializable {
         if (cached != null && cached != NONE) {
             return cached;
         }
-        QueueGroup found = null;
-        for (QueueGroup g : groups) {
-            if (g.matches(curi)) {
-                found = g;
-                break;
+        for (int attempt = 1; ; attempt++) {
+            long seen = version.get();
+            QueueGroup found = null;
+            for (QueueGroup g : groups) {
+                if (g.matches(curi)) {
+                    found = g;
+                    break;
+                }
+            }
+            if (found == null) {
+                // no URI-based match: fall back to the classKey-only
+                // resolution, which also populates the cache (with the
+                // group or NONE).
+                return groupFor(classKey);
+            }
+            synchronized (this) {
+                if (seen == version.get()) {
+                    // override any previously-cached NONE with the
+                    // URI-based match
+                    commit(classKey, found);
+                    return found;
+                }
+                if (attempt >= MAX_RESOLVE_ATTEMPTS) {
+                    return found;
+                }
             }
         }
-        if (found != null) {
-            // override any previously-cached NONE with the URI-based match
-            cache().put(classKey, found);
-            found.noteMember(classKey);
-            persistedMembership().put(classKey, found.getName());
-            return found;
-        }
-        // no URI-based match: fall back to the classKey-only resolution, which
-        // also populates the cache (with the group or NONE).
-        return groupFor(classKey);
     }
 
     // ---- runtime CRUD (scripting console) ----
