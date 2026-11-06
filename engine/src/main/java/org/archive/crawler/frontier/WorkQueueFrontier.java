@@ -1554,16 +1554,16 @@ implements Closeable,
                     groupedQueueCount += group.memberKeys().size();
                 }
             }
-            writer.print("\n              Queue groups: ");
+            writer.print("\n Queue groups: ");
             writer.print(queueGroupCount);
             writer.print("\n");
-            writer.print("                Grouped queues: ");
+            writer.print("    Grouped queues: ");
             writer.print(groupedQueueCount);
             writer.print("\n");
         }
         
         State last = lastReachedState;
-        writer.print("\n             Last state: "+last);        
+        writer.print("\n             Last state: "+last+"\n");        
         
         writer.print("\n -----===== MANAGER THREAD =====-----\n");
         ToeThread.reportThread(managerThread, writer);
@@ -1629,6 +1629,17 @@ implements Closeable,
             writer.print(" Group: ");
             writer.print(group.getName());
             writer.print("\n");
+            List<String> discovered = group.memberKeys();
+            long pendingItems = 0;
+            for (String queueKey : discovered) {
+                WorkQueue memberQueue = allQueues.get(queueKey);
+                if (memberQueue != null) {
+                    pendingItems += memberQueue.getCount();
+                }
+            }
+            writer.print("   ");
+            writer.print(pendingItems);
+            writer.print(" items\n");
             long cooldownRemaining = Math.max(0, group.getWakeTime() - now);
             writer.print("   active (in-process): ");
             writer.print(group.getActiveCount());
@@ -1639,7 +1650,6 @@ implements Closeable,
             appendMemberList(writer, "host", group.getGroupMembersByHost());
             appendMemberList(writer, "regex", group.getGroupMembersByRegex());
             appendMemberList(writer, "surt", group.getGroupMembersBySurt());
-            List<String> discovered = group.memberKeys();
             writer.print("   discovered queues (");
             writer.print(discovered.size());
             writer.print("):\n");
