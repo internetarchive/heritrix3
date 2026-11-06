@@ -292,7 +292,7 @@ public class QueueGroupManager implements Serializable {
         return removed;
     }
     
-    public synchronized boolean addHostMember(String groupName, String member) {
+    public synchronized boolean addMemberByHost(String groupName, String member) {
         for (QueueGroup g : groups) {
             if (g.getName() != null && g.getName().equals(groupName)) {
                 g.getGroupMembersByHost().add(member);
@@ -303,7 +303,7 @@ public class QueueGroupManager implements Serializable {
         return false;
     }
 
-    public synchronized boolean addRegexMember(String groupName, String member) {
+    public synchronized boolean addMemberByRegex(String groupName, String member) {
         for (QueueGroup g : groups) {
             if (g.getName() != null && g.getName().equals(groupName)) {
                 g.getGroupMembersByRegex().add(Pattern.compile(member));
@@ -314,7 +314,7 @@ public class QueueGroupManager implements Serializable {
         return false;
     }
 
-    public synchronized boolean addSurtMember(String groupName, String member) {
+    public synchronized boolean addMemberBySurt(String groupName, String member) {
         for (QueueGroup g : groups) {
             if (g.getName() != null && g.getName().equals(groupName)) {
                 g.getGroupMembersBySurt().add(member);
@@ -332,7 +332,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the matcher was present and removed
      */
-    public synchronized boolean removeHostMember(String groupName, String member) {
+    public synchronized boolean removeMemberByHost(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || member == null
                 || !g.getGroupMembersByHost().remove(member)) {
@@ -348,7 +348,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the matcher was present and removed
      */
-    public synchronized boolean removeRegexMember(String groupName, String member) {
+    public synchronized boolean removeMemberByRegex(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || member == null
                 || !g.getGroupMembersByRegex()
@@ -364,7 +364,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the matcher was present and removed
      */
-    public synchronized boolean removeSurtMember(String groupName, String member) {
+    public synchronized boolean removeMemberBySurt(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || member == null
                 || !g.getGroupMembersBySurt().remove(member)) {

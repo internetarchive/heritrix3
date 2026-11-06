@@ -209,7 +209,7 @@ public class QueueGroupHotSwapTest {
         // cached as "no group" first
         assertNull(mgr.groupFor("eu,europa,op,"));
 
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
 
         assertSame(group, mgr.groupFor("eu,europa,op,"));
         assertTrue(group.memberKeys().contains("eu,europa,op,"));
@@ -223,7 +223,7 @@ public class QueueGroupHotSwapTest {
         mgr.addGroup(hostGroup);
         assertNull(mgr.groupFor("new.example.com"));
 
-        assertTrue(mgr.addHostMember("hosts", "new.example.com"));
+        assertTrue(mgr.addMemberByHost("hosts", "new.example.com"));
 
         assertSame(hostGroup, mgr.groupFor("new.example.com"));
         // host#port and host+subqueue variants follow
@@ -238,7 +238,7 @@ public class QueueGroupHotSwapTest {
         mgr.addGroup(rxGroup);
         assertNull(mgr.groupFor("a.example.org"));
 
-        assertTrue(mgr.addRegexMember("rx", ".*\\.example\\.org"));
+        assertTrue(mgr.addMemberByRegex("rx", ".*\\.example\\.org"));
 
         assertSame(rxGroup, mgr.groupFor("a.example.org"));
         assertNull(mgr.groupFor("a.example.net"));
@@ -246,9 +246,9 @@ public class QueueGroupHotSwapTest {
 
     @Test
     public void testQueueGroupReportShowsConfiguredMembersAfterHotSwap() {
-        assertTrue(mgr.addHostMember("g1", "new.example.com"));
-        assertTrue(mgr.addRegexMember("g1", ".*\\.example\\.org"));
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberByHost("g1", "new.example.com"));
+        assertTrue(mgr.addMemberByRegex("g1", ".*\\.example\\.org"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
 
         String report = queueGroupReport();
 
@@ -259,7 +259,7 @@ public class QueueGroupHotSwapTest {
         assertTrue(report.contains("configured members by surt (3):"));
         assertTrue(report.contains("     - eu,europa,op,"));
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,op,"));
 
         report = queueGroupReport();
         assertTrue(report.contains("configured members by surt (2):"));
@@ -276,10 +276,10 @@ public class QueueGroupHotSwapTest {
 
     @Test
     public void testAddMemberReturnValues() {
-        assertFalse(mgr.addHostMember("nope", "a.example.com"));
-        assertFalse(mgr.addSurtMember("nope", "com,example,"));
-        assertFalse(mgr.addRegexMember("nope", ".*"));
-        assertFalse(mgr.addSurtMember(null, "com,example,"));
+        assertFalse(mgr.addMemberByHost("nope", "a.example.com"));
+        assertFalse(mgr.addMemberBySurt("nope", "com,example,"));
+        assertFalse(mgr.addMemberByRegex("nope", ".*"));
+        assertFalse(mgr.addMemberBySurt(null, "com,example,"));
     }
 
     @Test
@@ -289,7 +289,7 @@ public class QueueGroupHotSwapTest {
         mgr.addGroup(other);
         assertSame(other, mgr.groupFor("com,example,www,"));
 
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
 
         assertSame(other, mgr.groupFor("com,example,www,"));
         assertSame(group, mgr.groupFor("eu,europa,op,"));
@@ -298,7 +298,7 @@ public class QueueGroupHotSwapTest {
     @Test
     public void testAddInvalidRegexThrowsAndChangesNothing() {
         assertThrows(PatternSyntaxException.class,
-                () -> mgr.addRegexMember("g1", "(unclosed"));
+                () -> mgr.addMemberByRegex("g1", "(unclosed"));
         assertTrue(group.getGroupMembersByRegex().isEmpty());
         // group still resolves normally
         assertSame(group, mgr.groupFor("eu,europa,data,"));
@@ -308,20 +308,20 @@ public class QueueGroupHotSwapTest {
     public void testAddSameMemberTwiceThenRemoveOnceLeavesOneMatcher() {
         // addSurtMember is not idempotent: a duplicate matcher is stored, and
         // a single removal only removes one of them.
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,op,"));
         assertSame(group, mgr.groupFor("eu,europa,op,"));
     }
 
     @Test
     public void testAddThenRemoveRoundTrip() {
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertSame(group, mgr.groupFor("eu,europa,op,"));
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,op,"));
         assertNull(mgr.groupFor("eu,europa,op,"));
         assertFalse(group.memberKeys().contains("eu,europa,op,"));
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertSame(group, mgr.groupFor("eu,europa,op,"));
     }
 
@@ -332,10 +332,10 @@ public class QueueGroupHotSwapTest {
     @Test
     public void testRemoveSurtMemberKeepsQueuesMatchedByAnotherMatcher() {
         // "eu,europa,data," is matched by two matchers: remove only one
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,"));
         assertSame(group, mgr.groupFor("eu,europa,data,"));
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         assertSame(group, mgr.groupFor("eu,europa,data,"));
         assertTrue(group.memberKeys().contains("eu,europa,data,"));
@@ -347,7 +347,7 @@ public class QueueGroupHotSwapTest {
         assertSame(group, mgr.groupFor("eu,europa,data,"));
         assertEquals(2, group.memberKeys().size());
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         assertNull(mgr.groupFor("eu,europa,data,"));
         assertEquals(Arrays.asList("eu,europa,commission,"),
@@ -360,8 +360,8 @@ public class QueueGroupHotSwapTest {
         // answer must not survive.
         mgr.groupFor("eu,europa,commission,");
         mgr.groupFor("eu,europa,data,");
-        mgr.removeSurtMember("g1", "eu,europa,commission,");
-        mgr.removeSurtMember("g1", "eu,europa,data,");
+        mgr.removeMemberBySurt("g1", "eu,europa,commission,");
+        mgr.removeMemberBySurt("g1", "eu,europa,data,");
         assertNull(mgr.groupFor("eu,europa,commission,"));
         assertNull(mgr.groupFor("eu,europa,data,"));
         assertTrue(group.memberKeys().isEmpty());
@@ -373,7 +373,7 @@ public class QueueGroupHotSwapTest {
         mgr.groupFor("eu,europa,data,");
         assertEquals(2, mgr.persistedMembership().size());
 
-        mgr.removeSurtMember("g1", "eu,europa,data,");
+        mgr.removeMemberBySurt("g1", "eu,europa,data,");
 
         // only entries re-resolved after the removal may be persisted
         assertFalse(mgr.persistedMembership().containsKey("eu,europa,data,"));
@@ -384,7 +384,7 @@ public class QueueGroupHotSwapTest {
         mgr.groupFor("eu,europa,commission,");
         mgr.groupFor("eu,europa,data,");
         group.advanceRotation("eu,europa,commission,"); // pointer on data
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
         assertTrue(group.isTurn(k -> true, "eu,europa,commission,"));
     }
 
@@ -405,7 +405,7 @@ public class QueueGroupHotSwapTest {
         assertEquals(1, group.getActiveCount());
 
         // hot removal while the URI is being processed
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
         assertNull(frontier.groupFor(wq));
 
         group.setGroupMinDelayMs(4000);
@@ -430,7 +430,7 @@ public class QueueGroupHotSwapTest {
         busy.setAcquiredGroup(group);
         assertNull(frontier.groupFor(late));
 
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertSame(group, frontier.groupFor(late));
 
         // "late" finishes a URI it never acquired a slot for
@@ -448,7 +448,7 @@ public class QueueGroupHotSwapTest {
         long now = 1_000_000L;
         assertNull(frontier.groupFor(late));
 
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
 
         // now subject to the shared gate: fill the single slot
         QueueGroup resolved = frontier.groupFor(late);
@@ -480,7 +480,7 @@ public class QueueGroupHotSwapTest {
         assertEquals(1, group.getWaitingCount());
 
         // hot removal of the parked queue's member
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
         // still parked: removal must not lose it
         assertEquals(1, group.getWaitingCount());
 
@@ -505,7 +505,7 @@ public class QueueGroupHotSwapTest {
         group.acquire();
         holder.setAcquiredGroup(group);
         group.park("eu,europa,data,");
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         frontier.releaseGroup(holder, now, 0);
 
@@ -521,7 +521,7 @@ public class QueueGroupHotSwapTest {
         StubQueue parked = frontier.addQueue("eu,europa,data,");
         frontier.groupFor(parked);
         group.park("eu,europa,data,");
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         frontier.wakeParkedGroupQueues(System.currentTimeMillis());
 
@@ -539,7 +539,7 @@ public class QueueGroupHotSwapTest {
         holder.setAcquiredGroup(group);
         group.park("eu,europa,data,");
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
         frontier.retireQueue(parked);
 
         assertEquals(0, group.getWaitingCount());
@@ -572,7 +572,7 @@ public class QueueGroupHotSwapTest {
         frontier.groupFor(holder);
         long now = 1_000_000L;
         assertNull(frontier.groupFor(late));
-        assertTrue(mgr.addSurtMember("g1", "eu,europa,op,"));
+        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertNotNull(frontier.groupFor(late));
 
         group.acquire();
@@ -595,7 +595,7 @@ public class QueueGroupHotSwapTest {
         frontier.groupFor(ready);
         frontier.readyClassQueues.put("eu,europa,data,");
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         assertTrue(frontier.ready().contains("eu,europa,data,"));
         assertNull(frontier.groupFor(ready));
@@ -636,7 +636,7 @@ public class QueueGroupHotSwapTest {
         m.addGroup(g);
         // the "script console" removes the member right after the frontier
         // thread decided the queue matched, but before it cached the answer
-        g.afterMatch = () -> m.removeSurtMember("g1", "eu,europa,data,");
+        g.afterMatch = () -> m.removeMemberBySurt("g1", "eu,europa,data,");
 
         m.groupFor("eu,europa,data,");
 
@@ -652,7 +652,7 @@ public class QueueGroupHotSwapTest {
         QueueGroupManager m = new QueueGroupManager();
         HookGroup g = new HookGroup("g1");
         m.addGroup(g);
-        g.afterMatch = () -> m.addSurtMember("g1", "eu,europa,op,");
+        g.afterMatch = () -> m.addMemberBySurt("g1", "eu,europa,op,");
 
         m.groupFor("eu,europa,op,");
 
@@ -667,9 +667,9 @@ public class QueueGroupHotSwapTest {
         QueueGroup g = new QueueGroup("g1");
         m.addGroup(g);
         for (int i = 0; i < 300; i++) {
-            m.addSurtMember("g1", "org,seed" + i + ",");
-            m.addHostMember("g1", "seed" + i + ".example.com");
-            m.addRegexMember("g1", "seed" + i + "\\.example\\.net");
+            m.addMemberBySurt("g1", "org,seed" + i + ",");
+            m.addMemberByHost("g1", "seed" + i + ".example.com");
+            m.addMemberByRegex("g1", "seed" + i + "\\.example\\.net");
         }
         java.util.concurrent.atomic.AtomicReference<Throwable> failure =
                 new java.util.concurrent.atomic.AtomicReference<Throwable>();
@@ -690,10 +690,10 @@ public class QueueGroupHotSwapTest {
         long end = System.currentTimeMillis() + 2000;
         try {
             while (System.currentTimeMillis() < end && failure.get() == null) {
-                m.addSurtMember("g1", "eu,europa,op,");
-                m.addHostMember("g1", "op.example.com");
-                m.removeSurtMember("g1", "eu,europa,op,");
-                m.removeHostMember("g1", "op.example.com");
+                m.addMemberBySurt("g1", "eu,europa,op,");
+                m.addMemberByHost("g1", "op.example.com");
+                m.removeMemberBySurt("g1", "eu,europa,op,");
+                m.removeMemberByHost("g1", "op.example.com");
             }
         } finally {
             stop.set(true);
@@ -710,7 +710,7 @@ public class QueueGroupHotSwapTest {
         frontier.groupFor(kept);
         frontier.groupFor(removed);
 
-        assertTrue(mgr.removeSurtMember("g1", "eu,europa,data,"));
+        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,data,"));
 
         assertSame(group, frontier.groupFor(kept));
         assertNull(frontier.groupFor(removed));
