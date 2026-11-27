@@ -134,6 +134,10 @@ http://example.example/example
         */
     }
 
+    tooManyHops(TooManyHopsDecideRule) {
+        // maxHops = 20
+    }
+
     /**
      * SCOPE: rules for which discovered URIs to crawl; order is very
      * important because last decision returned other than 'NONE' wins.
@@ -146,14 +150,16 @@ http://example.example/example
                 // ...then ACCEPT those within configured/seed-implied SURT prefixes...
                 ref('acceptSurts'),
                 // ...but REJECT those more than a configured link-hop-count from start...
-                new TooManyHopsDecideRule(
-                        // maxHops: 20,
-                ),
+                ref('tooManyHops'),
                 // ...but ACCEPT those more than a configured link-hop-count from start...
-                new TransclusionDecideRule(
-                        // maxTransHops: 2,
-                        // maxSpeculativeHops: 1,
-                ),
+                bean(TransclusionDecideRule) {
+                    // maxTransHops = 2
+                    // maxSpeculativeHops = 1
+                    // ...except embeds of speculatively discovered pages that aren't in scope themselves
+                    speculativePageScope = bean(DecideRuleSequence) {
+                        rules = [ref('acceptSurts'), ref('tooManyHops')]
+                    }
+                },
                 // ...but REJECT those from a configurable (initially empty) set of REJECT SURTs...
                 new SurtPrefixedDecideRule(
                         decision: 'REJECT',
