@@ -18,16 +18,12 @@ We don't currently backport fixes to older versions of Heritrix.
 
 ## Reporting a Vulnerability
 
-If you consider the vulnerability low risk, please open a github issue for it.
+Please report vulnerabilities privately using the
+[Report a vulnerability](https://github.com/internetarchive/heritrix3/security/advisories/new)
+button on the repository's Security tab.
 
-If you are concerned there's a high risk a Heritrix vulnerability will be
-actively exploited if disclosed and feel it is important to give prior notice in 
-private to the maintainers and major users you may contact the following teams
-who should be able coordinate a response with many other organisations that use
-Heritrix via the [IIPC](https://netpreserve.org/):
-
-* [The National Library of Australia's Web Archiving Team](https://pandora.nla.gov.au/contact.html)
-* [The UK Web Archive](https://www.webarchive.org.uk/en/ukwa/contact)
+If you consider the vulnerability low risk, you may instead open a GitHub issue
+for it.
 
 Vulnerabilities in services on archive.org or Archive-It should be reported to
 the [Internet Archive](https://archive.org/about/contact.php).
