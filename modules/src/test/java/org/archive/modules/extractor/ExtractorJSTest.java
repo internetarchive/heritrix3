@@ -108,6 +108,7 @@ public class ExtractorJSTest extends StringExtractorTestBase {
                 // dynamic import
                 Arguments.of("import (\n  './lazy.js')", dir + "lazy.js", LinkContext.JS_IMPORT, Hop.EMBED),
                 Arguments.of("import('./data.json', {with: {type: 'json'}})", dir + "data.json", LinkContext.JS_IMPORT, Hop.EMBED),
+                Arguments.of("import(`./es-oeIDeGIe.js`)", dir + "es-oeIDeGIe.js", LinkContext.JS_IMPORT, Hop.EMBED),
                 // concatenated, so only a prefix: still resolved against the via
                 Arguments.of("import('./locale/' + lang)", via + "locale/", LinkContext.JS_MISC, Hop.SPECULATIVE),
                 // import.meta.resolve doesn't necessarily load it
@@ -116,6 +117,7 @@ public class ExtractorJSTest extends StringExtractorTestBase {
                 Arguments.of("new URL('assets/logo.png', import.meta.url)", dir + "assets/logo.png", LinkContext.JS_MISC, Hop.SPECULATIVE),
                 // not module specifiers: still resolved against the via
                 Arguments.of("var u = './not-an-import.js';", via + "not-an-import.js", LinkContext.JS_MISC, Hop.SPECULATIVE),
+                Arguments.of("var u = `./VideoPlayer-BQugCaKG.js`;", via + "VideoPlayer-BQugCaKG.js", LinkContext.JS_MISC, Hop.SPECULATIVE),
                 Arguments.of("foo.import('./method.js')", via + "method.js", LinkContext.JS_MISC, Hop.SPECULATIVE),
                 Arguments.of("var s = \"import(\\\"./quoted.js\\\")\";", via + "quoted.js", LinkContext.JS_MISC, Hop.SPECULATIVE),
                 Arguments.of("new URL('./doc.js', document.baseURI)", via + "doc.js", LinkContext.JS_MISC, Hop.SPECULATIVE),
@@ -166,6 +168,15 @@ public class ExtractorJSTest extends StringExtractorTestBase {
     final public static String[] VALID_TEST_DATA = new String[] {
         "var foo = \"http://www.example.com/outlink\";",
         "http://www.example.com/outlink",
+
+        "var foo = `http://www.example.com/outlink`;",
+        "http://www.example.com/outlink",
+
+        "import(`https://cdn.example.com/${version}/app.js`)",
+        null,
+
+        "var u = `https://example.com/assets/${name}.png`;",
+        null,
         
         "var foo = \"<a href=\\\"http://www.example.com/outlink\\\">link in html in string</a>\";",
         "http://www.example.com/outlink",
