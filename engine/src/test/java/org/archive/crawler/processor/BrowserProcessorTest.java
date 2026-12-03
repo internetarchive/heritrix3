@@ -555,11 +555,11 @@ class BrowserProcessorTest {
                         <a href="/link">link</a>
                         <img src=img.jpg>
                         <script>
-                            fetch('/post-json', {
-                                method: 'POST',
-                                headers: {'Content-Type': 'application/json'},
-                                body: '%s'
-                            });
+                            // synchronous so the page doesn't finish loading before the POST
+                            const xhr = new XMLHttpRequest();
+                            xhr.open('POST', '/post-json', false);
+                            xhr.setRequestHeader('Content-Type', 'application/json');
+                            xhr.send('%s');
                         </script>
                         """.formatted(JSON_POST_BODY);
                 case "/style.css" -> {
