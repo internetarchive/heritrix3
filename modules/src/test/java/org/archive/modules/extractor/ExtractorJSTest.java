@@ -32,6 +32,7 @@ import org.archive.util.Recorder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -222,6 +223,19 @@ public class ExtractorJSTest extends StringExtractorTestBase {
         assertEquals(Set.of(), chunkLinks(curi));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "https://cdn.example.net/site/_next/static/chunks/0a.js, "
+                    + "https://cdn.example.net/site/_next/static/chunks/1b.js "
+                    + "https://cdn.example.net/site/_next/static/chunks/2c.css",
+            // the chunk base path is unknown, so the paths aren't resolved against the page
+            "http://example.com/js/app.js, ''"})
+    void extractsTurbopackChunks(String script, String expected) throws Exception {
+        assertOnlyChunkLinks(expected, processScript(script, "218971,e=>{e.v(t=>Promise.all(["
+                + "\"static/chunks/1b.js\",\"static/chunks/2c.css\"].map(t=>e.l(t)))"
+                + ".then(()=>t(576120)))}"));
+    }
+
     private CrawlURI processScript(String script, String content) throws Exception {
         UURI via = UURIFactory.getInstance("http://example.com/products/");
         CrawlURI curi = new CrawlURI(UURIFactory.getInstance(script), "E", via,
@@ -232,6 +246,12 @@ public class ExtractorJSTest extends StringExtractorTestBase {
         curi.setFetchStatus(200);
         extractor.process(curi);
         return curi;
+    }
+
+    private static void assertOnlyChunkLinks(String expected, CrawlURI curi) {
+        assertEquals(expected.isEmpty() ? Set.of() : Set.of(expected.split(" ")),
+                chunkLinks(curi));
+        assertEquals(chunkLinks(curi).size(), curi.getOutLinks().size());
     }
 
     private static Set<String> chunkLinks(CrawlURI curi) {

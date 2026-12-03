@@ -26,7 +26,9 @@ import static org.archive.modules.extractor.LinkContext.JS_MISC;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -46,6 +48,7 @@ import org.archive.util.TextUtils;
 import org.archive.util.UriUtils;
 import org.archive.modules.extractor.js.ChunkFinder;
 import org.archive.modules.extractor.js.ChunkPaths;
+import org.archive.modules.extractor.js.TurbopackChunkFinder;
 import org.archive.modules.extractor.js.WebpackChunkFinder;
 
 /**
@@ -153,7 +156,8 @@ public class ExtractorJS extends ContentExtractor {
     private static final LinkContext BARE_SPECIFIER =
             new SimpleLinkContext("=BARE_SPECIFIER");
 
-    protected List<ChunkFinder> chunkFinders = List.of(new WebpackChunkFinder());
+    protected List<ChunkFinder> chunkFinders = List.of(new WebpackChunkFinder(),
+            new TurbopackChunkFinder());
 
     public List<ChunkFinder> getChunkFinders() {
         return chunkFinders;
@@ -241,8 +245,11 @@ public class ExtractorJS extends ContentExtractor {
     public long considerStrings(Extractor ext, 
             CrawlURI curi, CharSequence cs, boolean handlingJSFile) {
         long foundLinks = 0;
+        // chunk paths aren't relative to the page, so they're left out of the speculative links
+        Set<String> chunkPaths = new HashSet<>();
         for (ChunkFinder finder : getChunkFinders()) {
             for (ChunkPaths chunks : finder.find(cs)) {
+                chunkPaths.addAll(chunks.paths());
                 foundLinks += considerChunks(ext, curi, chunks, handlingJSFile);
             }
         }
@@ -256,7 +263,8 @@ public class ExtractorJS extends ContentExtractor {
             		cs.subSequence(strings.start(2), strings.end(2));
             
             if (UriUtils.isPossibleUri(subsequence)
-                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))) {
+                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))
+                    && !chunkPaths.contains(subsequence.toString())) {
                 LinkContext scriptRelativeContext = handlingJSFile
                         ? scriptRelativeContext(cs, strings) : null;
                 if (scriptRelativeContext != BARE_SPECIFIER
