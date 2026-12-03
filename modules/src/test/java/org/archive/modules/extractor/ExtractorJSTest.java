@@ -236,6 +236,22 @@ public class ExtractorJSTest extends StringExtractorTestBase {
                 + ".then(()=>t(576120)))}"));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "https://cdn.example.net/site/assets/Page-0a.js | \"assets/Video-1b.js\",\"assets/"
+                    + "Video-2c.css\" | https://cdn.example.net/site/assets/Video-1b.js "
+                    + "https://cdn.example.net/site/assets/Video-2c.css",
+            "https://example.com/_app/immutable/entry/app-0a.js | \"../nodes/1b.js\","
+                    + "\"../assets/2c.css\" | https://example.com/_app/immutable/nodes/1b.js "
+                    + "https://example.com/_app/immutable/assets/2c.css",
+            // the base URL is unknown, so the paths aren't resolved against the page
+            "http://example.com/js/app.js | \"assets/Video-1b.js\" | ''"})
+    void extractsViteChunks(String script, String dependencies, String expected)
+            throws Exception {
+        assertOnlyChunkLinks(expected, processScript(script, "const __vite__mapDeps=(i,"
+                + "m=__vite__mapDeps,d=(m.f||(m.f=[" + dependencies + "])))=>i.map(i=>d[i]);"));
+    }
+
     private CrawlURI processScript(String script, String content) throws Exception {
         UURI via = UURIFactory.getInstance("http://example.com/products/");
         CrawlURI curi = new CrawlURI(UURIFactory.getInstance(script), "E", via,

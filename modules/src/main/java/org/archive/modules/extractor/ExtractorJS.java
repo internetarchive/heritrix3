@@ -49,6 +49,7 @@ import org.archive.util.UriUtils;
 import org.archive.modules.extractor.js.ChunkFinder;
 import org.archive.modules.extractor.js.ChunkPaths;
 import org.archive.modules.extractor.js.TurbopackChunkFinder;
+import org.archive.modules.extractor.js.ViteChunkFinder;
 import org.archive.modules.extractor.js.WebpackChunkFinder;
 
 /**
@@ -157,7 +158,7 @@ public class ExtractorJS extends ContentExtractor {
             new SimpleLinkContext("=BARE_SPECIFIER");
 
     protected List<ChunkFinder> chunkFinders = List.of(new WebpackChunkFinder(),
-            new TurbopackChunkFinder());
+            new TurbopackChunkFinder(), new ViteChunkFinder());
 
     public List<ChunkFinder> getChunkFinders() {
         return chunkFinders;
