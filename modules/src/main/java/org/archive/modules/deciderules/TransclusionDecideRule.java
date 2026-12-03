@@ -79,12 +79,19 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
      * reached by a speculative ('X') hop are only accepted if this rule ACCEPTs that page.
      * This stops out-of-scope pages from pulling in their own embedded resources, while
      * speculatively discovered images, scripts and other non-HTML resources are still accepted.
-     * Usually set to a rule accepting URIs within the crawl's SURT prefixes and hop limit. When
+     * Usually set to the crawl's own scope, in which case this rule abstains while the page is
+     * being checked so that the page must be in scope without the help of transclusion. When
      * unset, embeds of speculatively discovered pages are accepted like any others.
      */
     public void setSpeculativePageScope(DecideRule speculativePageScope) {
         kp.put("speculativePageScope", speculativePageScope);
     }
+
+    /**
+     * The speculatively discovered page currently being checked against the speculative page
+     * scope by this thread. Transclusion rules abstain from deciding on it.
+     */
+    private static final ThreadLocal<CrawlURI> pageBeingChecked = new ThreadLocal<>();
 
     /**
      * Usual constructor. 
@@ -100,6 +107,9 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
      * @return true if the transitive hops &gt;0 and &lt;= max
      */
     protected boolean evaluate(CrawlURI curi) {
+        if (pageBeingChecked.get() == curi) {
+            return false;
+        }
         String hopsPath = curi.getPathFromSeed();
         if (hopsPath == null || hopsPath.length() == 0) {
             return false; 
@@ -159,12 +169,16 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
         if (i < 0 || viaPath.charAt(i) != Hop.SPECULATIVE.getHopChar()) {
             return false;
         }
-        String contentType = via.getContentType().toLowerCase();
-        if (!contentType.startsWith("text/html")
-                && !contentType.startsWith("application/xhtml+xml")) {
+        if (!via.hasContentType("text/html") &&
+            !via.hasContentType("application/xhtml+xml")) {
             return false;
         }
-        return pageScope.decisionFor(via) != DecideResult.ACCEPT;
+        pageBeingChecked.set(via);
+        try {
+            return pageScope.decisionFor(via) != DecideResult.ACCEPT;
+        } finally {
+            pageBeingChecked.remove();
+        }
     }
 
 
