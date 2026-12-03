@@ -128,10 +128,6 @@ http://example.example/example
        </property> -->
  </bean>
 
- <bean id="tooManyHops" class="org.archive.modules.deciderules.TooManyHopsDecideRule">
-  <!-- <property name="maxHops" value="20" /> -->
- </bean>
-
  <!-- SCOPE: rules for which discovered URIs to crawl; order is very 
       important because last decision returned other than 'NONE' wins. -->
  <bean id="scope" class="org.archive.modules.deciderules.DecideRuleSequence">
@@ -143,22 +139,15 @@ http://example.example/example
     <!-- ...then ACCEPT those within configured/seed-implied SURT prefixes... -->
     <ref bean="acceptSurts" />
     <!-- ...but REJECT those more than a configured link-hop-count from start... -->
-    <ref bean="tooManyHops" />
+    <bean class="org.archive.modules.deciderules.TooManyHopsDecideRule">
+     <!-- <property name="maxHops" value="20" /> -->
+    </bean>
     <!-- ...but ACCEPT those more than a configured link-hop-count from start... -->
     <bean class="org.archive.modules.deciderules.TransclusionDecideRule">
      <!-- <property name="maxTransHops" value="2" /> -->
      <!-- <property name="maxSpeculativeHops" value="1" /> -->
      <!-- ...except embeds of speculatively discovered pages that aren't in scope themselves -->
-     <property name="speculativePageScope">
-      <bean class="org.archive.modules.deciderules.DecideRuleSequence">
-       <property name="rules">
-        <list>
-         <ref bean="acceptSurts" />
-         <ref bean="tooManyHops" />
-        </list>
-       </property>
-      </bean>
-     </property>
+     <property name="speculativePageScope" ref="scope" />
     </bean>
     <!-- ...but REJECT those from a configurable (initially empty) set of REJECT SURTs... -->
     <bean class="org.archive.modules.deciderules.surt.SurtPrefixedDecideRule">
