@@ -343,6 +343,16 @@ public class BrowserProcessor extends Processor {
                 }
             }
 
+            // Wait for requests the behaviors triggered, such as lazy-loaded images
+            if (!behaviors.isEmpty()) {
+                page.networkActivity().restartIdlePeriod();
+                if (!page.networkActivity().awaitIdleFor(Duration.ofMillis(500),
+                        Duration.ofSeconds(30))) {
+                    logger.log(System.Logger.Level.DEBUG,
+                            "Timed out waiting network activity to stop after behaviors on {0}", curi);
+                }
+            }
+
             curi.getAnnotations().add("browser");
         } finally {
             pageIdsByContext.remove(tab);
