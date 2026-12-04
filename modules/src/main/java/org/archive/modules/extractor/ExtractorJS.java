@@ -20,7 +20,7 @@ package org.archive.modules.extractor;
 
 import static org.archive.modules.extractor.Hop.EMBED;
 import static org.archive.modules.extractor.Hop.SPECULATIVE;
-import static org.archive.modules.extractor.LinkContext.EMBED_MISC;
+import static org.archive.modules.extractor.LinkContext.JS_CHUNK;
 import static org.archive.modules.extractor.LinkContext.JS_IMPORT;
 import static org.archive.modules.extractor.LinkContext.JS_MISC;
 
@@ -148,9 +148,6 @@ public class ExtractorJS extends ContentExtractor {
 
     // how far around a string to look for import syntax
     private static final int IMPORT_LOOKBEHIND = 64;
-
-    // a chunk path naming a stylesheet, possibly followed by a query or fragment
-    private static final Pattern STYLESHEET = Pattern.compile("[^?#]*\\.css(?:[?#].*)?");
 
     // returned by scriptRelativeContext() for bare module specifiers like
     // "lodash", which can only be resolved with the page's import map
@@ -309,10 +306,9 @@ public class ExtractorJS extends ContentExtractor {
         }
         long foundLinks = 0;
         for (String candidate : candidates) {
-            LinkContext context = STYLESHEET.matcher(candidate).matches() ? EMBED_MISC : JS_IMPORT;
             try {
                 addRelativeTo(curi, ext.getExtractorParameters().getMaxOutlinks(), base,
-                        candidate, context, EMBED);
+                        candidate, JS_CHUNK, EMBED);
                 foundLinks++;
             } catch (URIException e) {
                 ext.logUriError(e, curi.getUURI(), candidate);

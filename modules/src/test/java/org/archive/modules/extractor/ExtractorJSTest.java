@@ -274,8 +274,7 @@ public class ExtractorJSTest extends StringExtractorTestBase {
         Set<String> chunks = new HashSet<>();
         for (CrawlURI link : curi.getOutLinks()) {
             if (link.getLastHop().equals(Hop.EMBED.getHopString())) {
-                assertEquals(link.getURI().endsWith(".css") ? LinkContext.EMBED_MISC
-                        : LinkContext.JS_IMPORT, link.getViaContext());
+                assertEquals(LinkContext.JS_CHUNK, link.getViaContext());
                 chunks.add(link.getURI());
             }
         }
