@@ -95,13 +95,16 @@ public class ExtractorJS extends ContentExtractor {
 
     // finds strings in Javascript
     // (areas between paired ' or " characters, possibly backslash-quoted
-    // on the ends, but not in the middle)
+    // on the ends, but not in the middle, and template literals without
+    // any ${...} substitutions)
     protected static final String JAVASCRIPT_STRING_EXTRACTOR =
-    		"(\\\\{0,8}+(?:['\"]|u002[27]))([^'\"]{0,"+UURI.MAX_URL_LENGTH+"})(?:\\1)";
-    
+            "(\\\\{0,8}+(?:['\"]|u002[27])|`)"
+            + "((?<=`)[^`'\"]{0," + UURI.MAX_URL_LENGTH + "}"
+            + "|(?<!`)[^'\"]{0," + UURI.MAX_URL_LENGTH + "})(?:\\1)";
+
     // GROUPS:
-    // (G1) ' or " with optional leading backslashes
-    // (G2) whitespace-free string delimited on boths ends by G1
+    // (G1) ` or ' or " with optional leading backslashes
+    // (G2) string delimited on boths ends by G1
 
     // text before a string that makes it a static module specifier:
     // import "x", import ... from "x", export ... from "x"
@@ -223,7 +226,8 @@ public class ExtractorJS extends ContentExtractor {
             CharSequence subsequence =
             		cs.subSequence(strings.start(2), strings.end(2));
             
-            if (UriUtils.isPossibleUri(subsequence)) {
+            if (UriUtils.isPossibleUri(subsequence)
+                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))) {
                 LinkContext scriptRelativeContext = handlingJSFile
                         ? scriptRelativeContext(cs, strings) : null;
                 if (scriptRelativeContext != BARE_SPECIFIER
