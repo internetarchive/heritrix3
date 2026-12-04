@@ -228,7 +228,8 @@ public class Robotstxt implements Serializable {
      * non-wildcard directives match the supplied User-Agent
      */
     public RobotsDirectives getDirectivesFor(String ua, boolean useFallbacks) {
-        // find matching ua
+        // find matching ua; namedUserAgents are lowercased when parsed
+        ua = ua.toLowerCase();
         for(String uaListed : namedUserAgents) {
             if(ua.indexOf(uaListed)>-1) {
                 return agentsToDirectives.get(uaListed);
