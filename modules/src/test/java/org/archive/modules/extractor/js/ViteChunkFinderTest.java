@@ -47,13 +47,15 @@ public class ViteChunkFinderTest {
     void scriptRelativePaths() {
         assertEquals(Set.of("../nodes/0.0a1b.js", "./payload.2c3d.js", "../assets/0.4e5f.css"),
                 paths("const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["
-                        + "\"../nodes/0.0a1b.js\",\"./payload.2c3d.js\",\"../assets/0.4e5f.css\""
+                        + "\"../nodes/0.0a1b.js\",`./payload.2c3d.js`,\"../assets/0.4e5f.css\""
                         + "])))=>i.map(i=>d[i]);"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=[])))=>i.map(i=>d[i]);",
+            "const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=[`assets/${x}.js`])))"
+                    + "=>i.map(i=>d[i]);",
             "const deps=[\"assets/a.js\"];"})
     void findsNothing(String script) {
         assertEquals(List.of(), finder.find(script));

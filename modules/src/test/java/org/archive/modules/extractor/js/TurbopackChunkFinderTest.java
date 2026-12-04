@@ -57,7 +57,7 @@ public class TurbopackChunkFinderTest {
     void runtimeChunks() {
         assertEquals(Set.of("static/chunks/0a.js", "static/chunks/1b.css"),
                 paths("push([document.currentScript,{otherChunks:["
-                        + "\"static/chunks/0a.js\",\"static/chunks/1b.css\"],"
+                        + "\"static/chunks/0a.js\",`static/chunks/1b.css`],"
                         + "runtimeModuleIds:[724634,329163]}])"));
     }
 
@@ -67,6 +67,7 @@ public class TurbopackChunkFinderTest {
             "Promise.all([\"static/chunks/0a.js\"].map(t=>e.x(t)))",
             "Promise.all([\"static/chunks/0a.js\"].map(t=>e.l(u)))",
             "Promise.all([\"static/chunks/0a.js\"+x].map(t=>e.l(t)))",
+            "Promise.all([`static/chunks/${x}.js`].map(t=>e.l(t)))",
             "{otherChunks:[]}"})
     void findsNothing(String script) {
         assertEquals(List.of(), finder.find(script));

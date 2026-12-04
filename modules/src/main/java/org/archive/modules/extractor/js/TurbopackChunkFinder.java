@@ -32,7 +32,8 @@ import java.util.regex.Pattern;
  */
 public final class TurbopackChunkFinder implements ChunkFinder {
 
-    private static final String STRING = "\"[^\"\\\\\\n]*+\"";
+    // a string literal, or a template literal without substitutions, as some minifiers write
+    static final String STRING = "(?:\"[^\"\\\\\\n]*+\"|`[^`\\\\$\\n]*+`)";
     private static final Pattern STRING_LITERAL = Pattern.compile(STRING);
 
     // a path, or a path and the smaller chunks it can be loaded as instead

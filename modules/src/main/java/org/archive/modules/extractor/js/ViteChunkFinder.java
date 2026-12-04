@@ -35,7 +35,7 @@ public final class ViteChunkFinder implements ChunkFinder {
 
     private static final Pattern DEPENDENCY_LIST = Pattern.compile(
             "__vite__mapDeps=\\(i,m=__vite__mapDeps,d=\\(m\\.f\\|\\|\\(m\\.f=\\["
-            + "(\"[^\"\\\\\\n]*+\"(?:,\"[^\"\\\\\\n]*+\")*+)\\]");
+            + "(" + TurbopackChunkFinder.STRING + "(?:," + TurbopackChunkFinder.STRING + ")*+)\\]");
 
     @Override
     public List<ChunkPaths> find(CharSequence script) {
