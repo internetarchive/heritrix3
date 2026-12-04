@@ -20,6 +20,7 @@ package org.archive.modules.extractor;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -28,8 +29,10 @@ import org.archive.modules.CrawlURI;
 import org.archive.net.UURI;
 import org.archive.net.UURIFactory;
 import org.archive.util.Recorder;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -163,6 +166,119 @@ public class ExtractorJSTest extends StringExtractorTestBase {
         assertEquals(expected, link.getURI());
         assertEquals(expectedContext, link.getViaContext());
         assertEquals(expectedHop.getHopString(), link.getLastHop());
+    }
+
+    static Stream<Arguments> webpackRuntimes() {
+        String chunks = "r.u=e=>\"static/chunks/\"+e+\".\"+{1:\"aa\"}[e]+\".js\","
+                + "r.miniCssF=e=>\"static/css/bb.css\",";
+        String auto = "(()=>{var e;if(!e)throw Error(\"Automatic publicPath is not supported in "
+                + "this browser\");e=e.replace(/\\/[^\\/]+$/,\"/\"),r.p=e+\"../../\"})()";
+        String site = "http://example.com/_next/";
+        String cdn = "https://cdn.example.net/site/_next/";
+        Set<String> siteChunks = Set.of(site + "static/chunks/1.aa.js", site + "static/css/bb.css");
+        Set<String> cdnChunks = Set.of(cdn + "static/chunks/1.aa.js", cdn + "static/css/bb.css");
+        return Stream.of(
+                // the script is under its public path
+                Arguments.of(chunks + "r.p=\"/_next/\"", site + "static/chunks/webpack-cc.js",
+                        siteChunks, siteChunks),
+                // set at run time to where the script is, so derived from the script's URL
+                Arguments.of(chunks + "r.p=\"/_next/\"", cdn + "static/chunks/webpack-cc.js",
+                        cdnChunks, siteChunks),
+                // relative to whichever page loads the script
+                Arguments.of(chunks + "r.p=\"assets/\"", site + "static/chunks/webpack-cc.js",
+                        siteChunks, Set.of("http://example.com/shop/assets/static/chunks/1.aa.js",
+                                "http://example.com/shop/assets/static/css/bb.css")),
+                // can't be derived from the script's URL
+                Arguments.of("r.u=e=>e+\".\"+{1:\"aa\"}[e]+\".js\",r.p=\"/js/\"",
+                        "http://example.com/v1/app.js",
+                        Set.of(), Set.of("http://example.com/js/1.aa.js")),
+                // relative to the script, which an inline script doesn't have
+                Arguments.of(chunks + auto, site + "static/chunks/webpack-cc.js",
+                        siteChunks, Set.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("webpackRuntimes")
+    void extractsWebpackChunks(String content, String script, Set<String> expected,
+            Set<String> unused) throws Exception {
+        assertEquals(expected, chunkLinks(processScript(script, content)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("webpackRuntimes")
+    void extractsWebpackChunksFromInlineScripts(String content, String unusedScript,
+            Set<String> unused, Set<String> expected) throws Exception {
+        CrawlURI curi = new CrawlURI(UURIFactory.getInstance("http://example.com/shop/"));
+
+        ((ExtractorJS) extractor).considerStrings(extractor, curi, content);
+
+        assertEquals(expected, chunkLinks(curi));
+    }
+
+    @Test
+    void extractsNoChunksWithoutChunkFinders() throws Exception {
+        ((ExtractorJS) extractor).setChunkFinders(List.of());
+        CrawlURI curi = processScript("http://example.com/js/runtime.js",
+                "r.u=e=>e+\".\"+{1:\"aa\"}[e]+\".js\",r.p=\"/js/\"");
+        assertEquals(Set.of(), chunkLinks(curi));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://cdn.example.net/site/_next/static/chunks/0a.js, "
+                    + "https://cdn.example.net/site/_next/static/chunks/1b.js "
+                    + "https://cdn.example.net/site/_next/static/chunks/2c.css",
+            // the chunk base path is unknown, so the paths aren't resolved against the page
+            "http://example.com/js/app.js, ''"})
+    void extractsTurbopackChunks(String script, String expected) throws Exception {
+        assertOnlyChunkLinks(expected, processScript(script, "218971,e=>{e.v(t=>Promise.all(["
+                + "\"static/chunks/1b.js\",\"static/chunks/2c.css\"].map(t=>e.l(t)))"
+                + ".then(()=>t(576120)))}"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "https://cdn.example.net/site/assets/Page-0a.js | \"assets/Video-1b.js\",\"assets/"
+                    + "Video-2c.css\" | https://cdn.example.net/site/assets/Video-1b.js "
+                    + "https://cdn.example.net/site/assets/Video-2c.css",
+            "https://example.com/_app/immutable/entry/app-0a.js | \"../nodes/1b.js\","
+                    + "\"../assets/2c.css\" | https://example.com/_app/immutable/nodes/1b.js "
+                    + "https://example.com/_app/immutable/assets/2c.css",
+            // the base URL is unknown, so the paths aren't resolved against the page
+            "http://example.com/js/app.js | \"assets/Video-1b.js\" | ''"})
+    void extractsViteChunks(String script, String dependencies, String expected)
+            throws Exception {
+        assertOnlyChunkLinks(expected, processScript(script, "const __vite__mapDeps=(i,"
+                + "m=__vite__mapDeps,d=(m.f||(m.f=[" + dependencies + "])))=>i.map(i=>d[i]);"));
+    }
+
+    private CrawlURI processScript(String script, String content) throws Exception {
+        UURI via = UURIFactory.getInstance("http://example.com/products/");
+        CrawlURI curi = new CrawlURI(UURIFactory.getInstance(script), "E", via,
+                LinkContext.EMBED_MISC);
+        curi.setContentType("text/javascript");
+        curi.setRecorder(createRecorder(content, "UTF-8"));
+        curi.setContentSize(content.length());
+        curi.setFetchStatus(200);
+        extractor.process(curi);
+        return curi;
+    }
+
+    private static void assertOnlyChunkLinks(String expected, CrawlURI curi) {
+        assertEquals(expected.isEmpty() ? Set.of() : Set.of(expected.split(" ")),
+                chunkLinks(curi));
+        assertEquals(chunkLinks(curi).size(), curi.getOutLinks().size());
+    }
+
+    private static Set<String> chunkLinks(CrawlURI curi) {
+        Set<String> chunks = new HashSet<>();
+        for (CrawlURI link : curi.getOutLinks()) {
+            if (link.getLastHop().equals(Hop.EMBED.getHopString())) {
+                assertEquals(LinkContext.JS_CHUNK, link.getViaContext());
+                chunks.add(link.getURI());
+            }
+        }
+        return chunks;
     }
 
     final public static String[] VALID_TEST_DATA = new String[] {

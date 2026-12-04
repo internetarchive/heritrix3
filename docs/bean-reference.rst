@@ -463,6 +463,23 @@ ExtractorJS
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorJS
 
+The chunk finders below can be set on ExtractorJS's ``chunkFinders`` property.
+
+TurbopackChunkFinder
+^^^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.TurbopackChunkFinder
+
+ViteChunkFinder
+^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.ViteChunkFinder
+
+WebpackChunkFinder
+^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.WebpackChunkFinder
+
 ConfigurableExtractorJS
 ~~~~~~~~~~~~~~~~~~~~~~~
 
