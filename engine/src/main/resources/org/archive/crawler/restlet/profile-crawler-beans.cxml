@@ -296,6 +296,8 @@ http://example.example/example
  </bean> -->
  <bean id="extractorHttp" class="org.archive.modules.extractor.ExtractorHTTP">
  </bean>
+ <bean id="unexpectedPageDetector" class="org.archive.modules.processor.UnexpectedPageDetector">
+ </bean>
  <bean id="extractorRobotsTxt" class="org.archive.modules.extractor.ExtractorRobotsTxt">
  </bean>
  <bean id="extractorSitemap" class="org.archive.modules.extractor.ExtractorSitemap">
@@ -382,6 +384,8 @@ http://example.example/example
     <!-- <ref bean="soft404Detector"/> -->
     <!-- ...extract outlinks from HTTP headers... -->
     <ref bean="extractorHttp"/>
+    <!-- ...annotate out-of-scope pages found where a page wasn't expected (optionally skipping extraction for them)... -->
+    <ref bean="unexpectedPageDetector"/>
     <!-- ...extract sitemap urls from robots.txt... -->
     <ref bean="extractorRobotsTxt"/>
     <!-- ...extract links from sitemaps... -->
