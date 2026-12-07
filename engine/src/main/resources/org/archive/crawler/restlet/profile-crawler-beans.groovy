@@ -150,12 +150,10 @@ http://example.example/example
                         // maxHops: 20,
                 ),
                 // ...but ACCEPT those more than a configured link-hop-count from start...
-                bean(TransclusionDecideRule) {
-                    // maxTransHops = 2
-                    // maxSpeculativeHops = 1
-                    // ...except embeds of speculatively discovered pages that aren't in scope themselves
-                    speculativePageScope = ref('scope')
-                },
+                new TransclusionDecideRule(
+                        // maxTransHops: 2,
+                        // maxSpeculativeHops: 1,
+                ),
                 // ...but REJECT those from a configurable (initially empty) set of REJECT SURTs...
                 new SurtPrefixedDecideRule(
                         decision: 'REJECT',

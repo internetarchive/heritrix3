@@ -146,8 +146,6 @@ http://example.example/example
     <bean class="org.archive.modules.deciderules.TransclusionDecideRule">
      <!-- <property name="maxTransHops" value="2" /> -->
      <!-- <property name="maxSpeculativeHops" value="1" /> -->
-     <!-- ...except embeds of speculatively discovered pages that aren't in scope themselves -->
-     <property name="speculativePageScope" ref="scope" />
     </bean>
     <!-- ...but REJECT those from a configurable (initially empty) set of REJECT SURTs... -->
     <bean class="org.archive.modules.deciderules.surt.SurtPrefixedDecideRule">
