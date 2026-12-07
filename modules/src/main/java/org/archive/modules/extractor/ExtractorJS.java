@@ -20,11 +20,15 @@ package org.archive.modules.extractor;
 
 import static org.archive.modules.extractor.Hop.EMBED;
 import static org.archive.modules.extractor.Hop.SPECULATIVE;
+import static org.archive.modules.extractor.LinkContext.JS_CHUNK;
 import static org.archive.modules.extractor.LinkContext.JS_IMPORT;
 import static org.archive.modules.extractor.LinkContext.JS_MISC;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -38,9 +42,15 @@ import org.archive.io.ReplayCharSequence;
 import org.archive.modules.CrawlURI;
 import org.archive.modules.extractor.LinkContext.SimpleLinkContext;
 import org.archive.net.UURI;
+import org.archive.net.UURIFactory;
 import org.archive.util.DevUtils;
 import org.archive.util.TextUtils;
 import org.archive.util.UriUtils;
+import org.archive.modules.extractor.js.ChunkFinder;
+import org.archive.modules.extractor.js.ChunkPaths;
+import org.archive.modules.extractor.js.TurbopackChunkFinder;
+import org.archive.modules.extractor.js.ViteChunkFinder;
+import org.archive.modules.extractor.js.WebpackChunkFinder;
 
 /**
  * Processes Javascript files for strings that are likely to be
@@ -144,6 +154,22 @@ public class ExtractorJS extends ContentExtractor {
     private static final LinkContext BARE_SPECIFIER =
             new SimpleLinkContext("=BARE_SPECIFIER");
 
+    protected List<ChunkFinder> chunkFinders = List.of(new WebpackChunkFinder(),
+            new TurbopackChunkFinder(), new ViteChunkFinder());
+
+    public List<ChunkFinder> getChunkFinders() {
+        return chunkFinders;
+    }
+
+    /**
+     * Finders for the script and stylesheet chunks that bundlers load on
+     * demand. The chunks they find are added as embeds. By default all the
+     * available finders are used.
+     */
+    public void setChunkFinders(List<ChunkFinder> chunkFinders) {
+        this.chunkFinders = chunkFinders;
+    }
+
     protected long numberOfCURIsHandled = 0;
 
     protected boolean shouldExtract(CrawlURI uri) {
@@ -217,6 +243,14 @@ public class ExtractorJS extends ContentExtractor {
     public long considerStrings(Extractor ext, 
             CrawlURI curi, CharSequence cs, boolean handlingJSFile) {
         long foundLinks = 0;
+        // chunk paths aren't relative to the page, so they're left out of the speculative links
+        Set<String> chunkPaths = new HashSet<>();
+        for (ChunkFinder finder : getChunkFinders()) {
+            for (ChunkPaths chunks : finder.find(cs)) {
+                chunkPaths.addAll(chunks.paths());
+                foundLinks += considerChunks(ext, curi, chunks, handlingJSFile);
+            }
+        }
         
         Matcher strings =
             TextUtils.getMatcher(JAVASCRIPT_STRING_EXTRACTOR, cs);
@@ -227,7 +261,8 @@ public class ExtractorJS extends ContentExtractor {
             		cs.subSequence(strings.start(2), strings.end(2));
             
             if (UriUtils.isPossibleUri(subsequence)
-                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))) {
+                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))
+                    && !chunkPaths.contains(subsequence.toString())) {
                 LinkContext scriptRelativeContext = handlingJSFile
                         ? scriptRelativeContext(cs, strings) : null;
                 if (scriptRelativeContext != BARE_SPECIFIER
@@ -243,6 +278,58 @@ public class ExtractorJS extends ContentExtractor {
         return foundLinks;
     }
 
+
+    /**
+     * Adds the chunks that a bundler's code in the script can load. In a
+     * script file, a public path is used only if the script's own URL is under
+     * it, as it usually is. Otherwise the chunks are resolved against the
+     * script's URL, because frameworks can change the public path at run time,
+     * as Next.js does for assetPrefix.
+     */
+    private long considerChunks(Extractor ext, CrawlURI curi, ChunkPaths chunks,
+            boolean handlingJSFile) {
+        String publicPath = chunks.publicPath();
+        UURI base;
+        List<String> candidates;
+        if (!handlingJSFile) {
+            if (publicPath == null) {
+                // relative to the script, and an inline script has no URL of its own
+                return 0;
+            }
+            base = curi.getBaseURI();
+            candidates = chunks.paths().stream().map(path -> publicPath + path).toList();
+        } else {
+            base = curi.getUURI();
+            String resolved = scriptPublicPath(curi, publicPath);
+            candidates = resolved == null ? chunks.relativeToScript(base.toString())
+                    : chunks.paths().stream().map(path -> resolved + path).toList();
+        }
+        long foundLinks = 0;
+        for (String candidate : candidates) {
+            try {
+                addRelativeTo(curi, ext.getExtractorParameters().getMaxOutlinks(), base,
+                        candidate, JS_CHUNK, EMBED);
+                foundLinks++;
+            } catch (URIException e) {
+                ext.logUriError(e, curi.getUURI(), candidate);
+            }
+        }
+        return foundLinks;
+    }
+
+    /** Returns publicPath resolved, if the script is under it, or null. */
+    private static String scriptPublicPath(CrawlURI curi, String publicPath) {
+        if (publicPath == null) {
+            return null;
+        }
+        UURI page = curi.getVia() != null ? curi.getVia() : curi.getBaseURI();
+        try {
+            String resolved = UURIFactory.getInstance(page, publicPath).toString();
+            return curi.getUURI().toString().startsWith(resolved) ? resolved : null;
+        } catch (URIException e) {
+            return null;
+        }
+    }
 
     /**
      * Checks whether the string literal just matched by {@code strings} is one
