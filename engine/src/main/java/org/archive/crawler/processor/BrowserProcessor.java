@@ -36,7 +36,6 @@ import org.archive.modules.behaviors.Behavior;
 import org.archive.modules.behaviors.ExtractLinksBehavior;
 import org.archive.modules.behaviors.Page;
 import org.archive.modules.behaviors.ScrollDownBehavior;
-import org.archive.modules.extractor.Extractor;
 import org.archive.modules.extractor.Hop;
 import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.extractor.UriErrorLoggerModule;
@@ -134,7 +133,7 @@ public class BrowserProcessor extends Processor {
     protected final Map<String, BrowserPage> pages = new ConcurrentHashMap<>();
     protected final Map<BrowsingContext.Context, String> pageIdsByContext = new ConcurrentHashMap<>();
     protected final Map<String, CompletableFuture<Void>> proxyProbes = new ConcurrentHashMap<>();
-    protected final ProcessorChain extractorChain = new ProcessorChain();
+    protected final ProcessorChain postFetchChain = new ProcessorChain();
     protected final AtomicLong subresourcesRecorded = new AtomicLong();
     protected final AtomicLong subresourcesReplayed = new AtomicLong();
     protected CaptureIndex captureIndex;
@@ -385,8 +384,18 @@ public class BrowserProcessor extends Processor {
         }
         super.start();
 
-        extractorChain.setProcessors(crawlController.getFetchChain().getProcessors().stream()
-                .filter(processor -> processor instanceof Extractor).toList());
+        // subresources go through the rest of the fetch chain as if fetched by the fetcher
+        List<Processor> processors = crawlController.getFetchChain().getProcessors();
+        int fetcherIndex = processors.indexOf(fetcher);
+        if (fetcherIndex < 0) {
+            logger.log(WARNING, "The fetcher isn't in the fetch chain, so subresources recorded "
+                    + "by the browser won't be processed further");
+            postFetchChain.setProcessors(List.of());
+        } else {
+            postFetchChain.setProcessors(processors.subList(fetcherIndex + 1, processors.size())
+                    .stream().filter(processor -> !(processor instanceof BrowserProcessor))
+                    .toList());
+        }
         Path scratchDir = crawlController.getScratchDir().getFile().toPath();
         try {
             // if this is the first launch, scratchDir may not exist yet
@@ -905,7 +914,7 @@ public class BrowserProcessor extends Processor {
 
                     KeyedProperties.loadOverridesFrom(curi);
                     try {
-                        extractorChain.process(curi, null);
+                        postFetchChain.process(curi, null);
 
                         if (frontier != null) frontier.beginDisposition(curi);
                         try {
