@@ -609,6 +609,11 @@ ScriptedProcessor
 
 .. bean-doc:: org.archive.modules.ScriptedProcessor
 
+UnexpectedPageDetector
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.processor.UnexpectedPageDetector
+
 Recrawl Processors
 ------------------
 
