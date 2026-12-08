@@ -398,6 +398,187 @@ public class QueueGroupManager implements Serializable {
         return true;
     }
 
+    // ---- runtime exclusions (scripting console) ----
+
+    /**
+     * Exclude a host from the named group, at runtime. Same matching as the
+     * host members: {@code www.x.fr} excludes the queue {@code www.x.fr} and
+     * its {@code #443}/{@code #80}... and {@code +subqueue} variants, but
+     * not {@code sub.www.x.fr}. An excluded queue leaves the group at once,
+     * whatever the member matchers (or the DecideRule) say.
+     *
+     * @return true if the exclusion was added; false if the group does not
+     *         exist, the value is null/empty or the exclusion already exists
+     */
+    public synchronized boolean addExclusionByHost(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || value == null || value.isEmpty()
+                || g.getExcludeByHost().contains(value)) {
+            return false;
+        }
+        g.getExcludeByHost().add(value);
+        afterExclusionAdded(g);
+        return true;
+    }
+
+    /**
+     * Exclude from the named group every queue whose host part fully matches
+     * the regex, at runtime.
+     *
+     * @return true if the exclusion was added; false if the group does not
+     *         exist, the value is null/empty or the same pattern already exists
+     */
+    public synchronized boolean addExclusionByRegex(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || value == null || value.isEmpty()) {
+            return false;
+        }
+        for (Pattern existing : g.getExcludeByRegex()) {
+            if (existing.pattern().equals(value)) {
+                return false;
+            }
+        }
+        g.getExcludeByRegex().add(Pattern.compile(value));
+        afterExclusionAdded(g);
+        return true;
+    }
+
+    /**
+     * Exclude from the named group the queues selected by a SURT, at runtime.
+     * The value uses SURT syntax: {@code (org,europe,france,} excludes
+     * {@code france.europe.org} and its sub-domains, {@code
+     * http://(org,europe,france,)} (closing parenthesis) only that exact host.
+     * The scheme is ignored; port and sub-queue variants of a host are
+     * covered.
+     *
+     * @return true if the exclusion was added; false if the group does not
+     *         exist, the value is null or empty once the scheme and the
+     *         parentheses are removed, or the exclusion already exists
+     */
+    public synchronized boolean addExclusionBySurt(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || QueueGroup.normalizeSurt(value) == null
+                || g.getExcludeBySurt().contains(value)) {
+            return false;
+        }
+        g.getExcludeBySurt().add(value);
+        afterExclusionAdded(g);
+        return true;
+    }
+
+    /**
+     * Lift a host exclusion (exact text, as given to
+     * {@link #addExclusionByHost}). Queues it was hiding are resolved again
+     * and may rejoin the group.
+     *
+     * @return true if the exclusion was present and removed
+     */
+    public synchronized boolean removeExclusionByHost(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || value == null || !g.getExcludeByHost().remove(value)) {
+            return false;
+        }
+        evict(key -> g.matchesHost(value, key));
+        return true;
+    }
+
+    /**
+     * Lift a regex exclusion (identified by its pattern string).
+     *
+     * @return true if the exclusion was present and removed
+     */
+    public synchronized boolean removeExclusionByRegex(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || value == null) {
+            return false;
+        }
+        List<Pattern> lifted = new ArrayList<Pattern>();
+        for (Pattern p : g.getExcludeByRegex()) {
+            if (value.equals(p.pattern())) {
+                lifted.add(p);
+            }
+        }
+        if (lifted.isEmpty()) {
+            return false;
+        }
+        g.getExcludeByRegex().removeAll(lifted);
+        evict(key -> {
+            for (Pattern p : lifted) {
+                if (g.matchesRegex(p, key)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        return true;
+    }
+
+    /**
+     * Lift a SURT exclusion (exact text, as given to
+     * {@link #addExclusionBySurt}).
+     *
+     * @return true if the exclusion was present and removed
+     */
+    public synchronized boolean removeExclusionBySurt(String groupName, String value) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || value == null || !g.getExcludeBySurt().remove(value)) {
+            return false;
+        }
+        evict(key -> g.matchesExclusionSurt(value, key));
+        return true;
+    }
+
+    /**
+     * After an exclusion was added: the queues of this group that are now
+     * excluded leave its rotation and are resolved again (they may fall into a
+     * later group, or none). Only those queues are touched: unlike
+     * {@link #clearCache()}, other queues, including those attached to a
+     * group by a DecideRule, keep their group.
+     */
+    protected void afterExclusionAdded(QueueGroup group) {
+        List<String> excluded = new ArrayList<String>();
+        for (String key : group.memberKeys()) {
+            if (group.isExcluded(key)) {
+                excluded.add(key);
+            }
+        }
+        for (Map.Entry<String, QueueGroup> e : cache().entrySet()) {
+            if (e.getValue() == group && group.isExcluded(e.getKey())
+                    && !excluded.contains(e.getKey())) {
+                excluded.add(e.getKey());
+            }
+        }
+        java.util.Set<String> set = new java.util.HashSet<String>(excluded);
+        evict(set::contains);
+    }
+
+    /**
+     * Forget the resolution of every cached classKey satisfying the
+     * predicate (cache, persisted membership and the rotation of the group it
+     * was attached to), so that it is resolved again on next lookup. Bumps the
+     * version so that lookups racing with this change recompute.
+     */
+    private void evict(java.util.function.Predicate<String> selector) {
+        version.incrementAndGet();
+        java.util.Set<String> keys = new java.util.HashSet<String>(cache().keySet());
+        for (QueueGroup g : groups) {
+            keys.addAll(g.memberKeys());
+        }
+        for (String key : keys) {
+            if (!selector.test(key)) {
+                continue;
+            }
+            QueueGroup previous = cache().remove(key);
+            persistedMembership().remove(key);
+            if (previous != null && previous != NONE) {
+                previous.forgetMember(key);
+            }
+            for (QueueGroup g : groups) {
+                g.forgetMember(key);
+            }
+        }
+    }
+
     /**
      * After a matcher was removed: invalidate cached lookups so the affected
      * queues are resolved again (and become ungrouped if nothing else matches

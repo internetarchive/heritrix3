@@ -1650,6 +1650,9 @@ implements Closeable,
             appendMemberList(writer, "host", group.getGroupMembersByHost());
             appendMemberList(writer, "regex", group.getGroupMembersByRegex());
             appendMemberList(writer, "surt", group.getGroupMembersBySurt());
+            appendExclusionList(writer, "host", group.getExcludeByHost());
+            appendExclusionList(writer, "regex", group.getExcludeByRegex());
+            appendExclusionList(writer, "surt", group.getExcludeBySurt());
             writer.print("   discovered queues (");
             writer.print(discovered.size());
             writer.print("):\n");
@@ -1674,6 +1677,25 @@ implements Closeable,
             writer.print("     - ");
             writer.print(member instanceof Pattern
                     ? ((Pattern) member).pattern() : member);
+            writer.print("\n");
+        }
+    }
+
+    /** Lists a group's exclusions; nothing is printed when there are none. */
+    private void appendExclusionList(PrintWriter writer, String label,
+            Collection<?> exclusions) {
+        if (exclusions == null || exclusions.isEmpty()) {
+            return;
+        }
+        writer.print("   excluded by ");
+        writer.print(label);
+        writer.print(" (");
+        writer.print(exclusions.size());
+        writer.print("):\n");
+        for (Object exclusion : exclusions) {
+            writer.print("     - ");
+            writer.print(exclusion instanceof Pattern
+                    ? ((Pattern) exclusion).pattern() : exclusion);
             writer.print("\n");
         }
     }
