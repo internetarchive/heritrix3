@@ -13,6 +13,11 @@ ActionDirectory
 
 .. bean-doc:: org.archive.crawler.framework.ActionDirectory
 
+BdbCaptureIndex
+~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.index.BdbCaptureIndex
+
 BdbCookieStore
 ~~~~~~~~~~~~~~
 
@@ -337,6 +342,11 @@ FrontierPreparer
 Pre-Fetch Processors
 --------------------
 
+HostQuotaEnforcer (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.prefetch.HostQuotaEnforcer
+
 PreconditionEnforcer
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -346,6 +356,21 @@ Preselector
 ~~~~~~~~~~~
 
 .. bean-doc:: org.archive.crawler.prefetch.Preselector
+
+QuotaEnforcer
+~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.prefetch.QuotaEnforcer
+
+RuntimeLimitEnforcer
+~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.prefetch.RuntimeLimitEnforcer
+
+SourceQuotaEnforcer (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.prefetch.SourceQuotaEnforcer
 
 Fetch Processors
 ----------------
@@ -388,6 +413,11 @@ ExtractorCSS
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorCSS
 
+ExtractorDASH
+~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ExtractorDASH
+
 ExtractorDOC
 ~~~~~~~~~~~~
 
@@ -413,6 +443,11 @@ ExtractorHTMLForms
 
 .. bean-doc:: org.archive.modules.forms.ExtractorHTMLForms
 
+FormLoginProcessor
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.forms.FormLoginProcessor
+
 ExtractorHTTP
 ~~~~~~~~~~~~~
 
@@ -427,6 +462,28 @@ ExtractorJS
 ~~~~~~~~~~~
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorJS
+
+The chunk finders below can be set on ExtractorJS's ``chunkFinders`` property.
+
+TurbopackChunkFinder
+^^^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.TurbopackChunkFinder
+
+ViteChunkFinder
+^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.ViteChunkFinder
+
+WebpackChunkFinder
+^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.extractor.js.WebpackChunkFinder
+
+ConfigurableExtractorJS
+~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ConfigurableExtractorJS
 
 ExtractorJson
 ~~~~~~~~~~~~~
@@ -462,6 +519,11 @@ ExtractorSitemap
 ~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorSitemap
+
+ExtractorSVG
+~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ExtractorSVG
 
 ExtractorSWF
 ~~~~~~~~~~~~
@@ -522,6 +584,21 @@ BrowserProcessor
 
 .. bean-doc:: org.archive.crawler.processor.BrowserProcessor
 
+LocalBrowser
+~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.processor.LocalBrowser
+
+SshBrowser
+~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.processor.SshBrowser
+
+GridBrowser
+~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.processor.GridBrowser
+
 ExtractLinksBehavior
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -545,13 +622,76 @@ HashCrawlMapper
 
 .. bean-doc:: org.archive.crawler.processor.HashCrawlMapper
 
+HTTPContentDigest
+~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.HTTPContentDigest
+
 LexicalCrawlMapper
 ~~~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.crawler.processor.LexicalCrawlMapper
 
+ScriptedProcessor
+~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.ScriptedProcessor
+
+Recrawl Processors
+------------------
+
+ContentDigestHistoryLoader
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.ContentDigestHistoryLoader
+
+ContentDigestHistoryStorer
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.ContentDigestHistoryStorer
+
+FetchHistoryProcessor
+~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.FetchHistoryProcessor
+
+PersistLoadProcessor
+~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.PersistLoadProcessor
+
+PersistLogProcessor
+~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.PersistLogProcessor
+
+PersistStoreProcessor
+~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.PersistStoreProcessor
+
+WbmPersistLoadProcessor (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.recrawl.wbm.WbmPersistLoadProcessor
+
 Post-Processors
 ---------------
+
+AMQPCrawlLogFeed (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.postprocessor.AMQPCrawlLogFeed
+
+AMQPPublishProcessor (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.AMQPPublishProcessor
+
+ARCWriterProcessor
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.writer.ARCWriterProcessor
 
 CandidatesProcessor
 ~~~~~~~~~~~~~~~~~~~
@@ -563,10 +703,40 @@ DispositionProcessor
 
 .. bean-doc:: org.archive.crawler.postprocessor.DispositionProcessor
 
+KafkaCrawlLogFeed (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.postprocessor.KafkaCrawlLogFeed
+
+Kw3WriterProcessor
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.writer.Kw3WriterProcessor
+
+MirrorWriterProcessor
+~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.writer.MirrorWriterProcessor
+
 ReschedulingProcessor
 ~~~~~~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.crawler.postprocessor.ReschedulingProcessor
+
+SupplementaryLinksScoper
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.crawler.postprocessor.SupplementaryLinksScoper
+
+TroughCrawlLogFeed (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.postprocessor.TroughCrawlLogFeed
+
+WARCLimitEnforcer (contrib)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.postprocessor.WARCLimitEnforcer
 
 WARCWriterChainProcessor
 ~~~~~~~~~~~~~~~~~~~~~~~~

@@ -326,4 +326,19 @@ public class RobotstxtTest {
         assertFalse(rt.getDirectivesFor("x").allows("/a"));
         assertFalse(rt.getDirectivesFor("x").allows("//"));
     }
+
+    @Test
+    public void testUserAgentMatchingIgnoresCase() throws IOException {
+        Robotstxt rt = new Robotstxt(new StringReader("""
+                User-Agent: *
+                Disallow: /
+
+                User-Agent: MyArchiveBot
+                Disallow: /private/
+                """));
+        String ua = "Mozilla/5.0 (compatible; MyArchiveBot/1.0 +https://example.org/bot)";
+        assertTrue(rt.getDirectivesFor(ua).allows("/public"));
+        assertFalse(rt.getDirectivesFor(ua).allows("/private/page"));
+        assertNotNull(rt.getDirectivesFor("MYARCHIVEBOT", false));
+    }
 }

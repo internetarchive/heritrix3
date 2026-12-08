@@ -18,12 +18,16 @@
  */
 package org.archive.modules.net;
 
+import org.archive.bdb.KryoBinding;
 import org.archive.net.UURI;
 import org.archive.net.UURIFactory;
 
 import org.junit.jupiter.api.Test;
 
+import com.sleepycat.je.DatabaseEntry;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * CrawlServer class unit tests.
@@ -33,6 +37,24 @@ public class CrawlServerTest {
     @Test
     public void testSerialization() throws Exception {
         CrawlHostTest.testSerialization(new CrawlServer("hi"));
+    }
+
+    @Test
+    public void testKryoRoundTripKeepsSoft404State() {
+        CrawlServer server = new CrawlServer("example.com:443");
+        server.getSoft404State().startProbe(3);
+        server.getSoft404State().finishProbe();
+        server.getSoft404State().addRecentPage(7);
+        server.getSoft404State().addFingerprint(42);
+
+        KryoBinding<CrawlServer> binding = new KryoBinding<>(CrawlServer.class);
+        DatabaseEntry entry = new DatabaseEntry();
+        binding.objectToEntry(server, entry);
+        CrawlServer restored = binding.entryToObject(entry);
+
+        assertTrue(restored.getSoft404State().isProbeScheduled());
+        assertTrue(restored.getSoft404State().isFingerprint(42));
+        assertTrue(restored.getSoft404State().addRecentPage(7));
     }
 
     @Test

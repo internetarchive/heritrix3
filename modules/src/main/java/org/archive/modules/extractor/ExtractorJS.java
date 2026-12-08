@@ -18,11 +18,17 @@
  */
 package org.archive.modules.extractor;
 
+import static org.archive.modules.extractor.Hop.EMBED;
 import static org.archive.modules.extractor.Hop.SPECULATIVE;
+import static org.archive.modules.extractor.LinkContext.JS_CHUNK;
+import static org.archive.modules.extractor.LinkContext.JS_IMPORT;
 import static org.archive.modules.extractor.LinkContext.JS_MISC;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -34,10 +40,17 @@ import org.apache.commons.lang3.text.translate.AggregateTranslator;
 import org.apache.commons.lang3.text.translate.CharSequenceTranslator;
 import org.archive.io.ReplayCharSequence;
 import org.archive.modules.CrawlURI;
+import org.archive.modules.extractor.LinkContext.SimpleLinkContext;
 import org.archive.net.UURI;
+import org.archive.net.UURIFactory;
 import org.archive.util.DevUtils;
 import org.archive.util.TextUtils;
 import org.archive.util.UriUtils;
+import org.archive.modules.extractor.js.ChunkFinder;
+import org.archive.modules.extractor.js.ChunkPaths;
+import org.archive.modules.extractor.js.TurbopackChunkFinder;
+import org.archive.modules.extractor.js.ViteChunkFinder;
+import org.archive.modules.extractor.js.WebpackChunkFinder;
 
 /**
  * Processes Javascript files for strings that are likely to be
@@ -92,13 +105,70 @@ public class ExtractorJS extends ContentExtractor {
 
     // finds strings in Javascript
     // (areas between paired ' or " characters, possibly backslash-quoted
-    // on the ends, but not in the middle)
+    // on the ends, but not in the middle, and template literals without
+    // any ${...} substitutions)
     protected static final String JAVASCRIPT_STRING_EXTRACTOR =
-    		"(\\\\{0,8}+(?:['\"]|u002[27]))([^'\"]{0,"+UURI.MAX_URL_LENGTH+"})(?:\\1)";
-    
+            "(\\\\{0,8}+(?:['\"]|u002[27])|`)"
+            + "((?<=`)[^`'\"]{0," + UURI.MAX_URL_LENGTH + "}"
+            + "|(?<!`)[^'\"]{0," + UURI.MAX_URL_LENGTH + "})(?:\\1)";
+
     // GROUPS:
-    // (G1) ' or " with optional leading backslashes
-    // (G2) whitespace-free string delimited on boths ends by G1
+    // (G1) ` or ' or " with optional leading backslashes
+    // (G2) string delimited on boths ends by G1
+
+    // text before a string that makes it a static module specifier:
+    // import "x", import ... from "x", export ... from "x"
+    private static final Pattern STATIC_IMPORT_BEFORE =
+            Pattern.compile("(?<![\\w$.])(?:import|from)\\s*$");
+
+    // text before and after a string that makes it a dynamic module
+    // specifier: import("x") or import("x", options), but not
+    // import("x" + y)
+    private static final Pattern DYNAMIC_IMPORT_BEFORE =
+            Pattern.compile("(?<![\\w$.])import\\s*\\(\\s*$");
+    private static final Pattern WHOLE_ARGUMENT_AFTER =
+            Pattern.compile("^\\s*[,)]");
+
+    // a module specifier that is a URL rather than a bare name like "lodash":
+    // relative ("/x", "./x", "../x") or with a scheme ("https://...")
+    private static final Pattern URL_LIKE_SPECIFIER =
+            Pattern.compile("\\.{0,2}/|[a-zA-Z][a-zA-Z0-9+.-]*:");
+
+    // text before a string that makes it relative to the module:
+    // import.meta.resolve("x")
+    private static final Pattern IMPORT_META_RESOLVE_BEFORE =
+            Pattern.compile("(?<![\\w$.])import\\.meta\\.resolve\\s*\\(\\s*$");
+
+    // text before and after a string that makes it relative to the module:
+    // new URL("x", import.meta.url)
+    private static final Pattern NEW_URL_BEFORE =
+            Pattern.compile("(?<![\\w$.])new\\s+URL\\s*\\(\\s*$");
+    private static final Pattern IMPORT_META_URL_AFTER =
+            Pattern.compile("^\\s*,\\s*import\\.meta\\.url\\b");
+
+    // how far around a string to look for import syntax
+    private static final int IMPORT_LOOKBEHIND = 64;
+
+    // returned by scriptRelativeContext() for bare module specifiers like
+    // "lodash", which can only be resolved with the page's import map
+    private static final LinkContext BARE_SPECIFIER =
+            new SimpleLinkContext("=BARE_SPECIFIER");
+
+    protected List<ChunkFinder> chunkFinders = List.of(new WebpackChunkFinder(),
+            new TurbopackChunkFinder(), new ViteChunkFinder());
+
+    public List<ChunkFinder> getChunkFinders() {
+        return chunkFinders;
+    }
+
+    /**
+     * Finders for the script and stylesheet chunks that bundlers load on
+     * demand. The chunks they find are added as embeds. By default all the
+     * available finders are used.
+     */
+    public void setChunkFinders(List<ChunkFinder> chunkFinders) {
+        this.chunkFinders = chunkFinders;
+    }
 
     protected long numberOfCURIsHandled = 0;
 
@@ -119,7 +189,7 @@ public class ExtractorJS extends ContentExtractor {
             return true;
         }
 
-        if (contentType.startsWith("application/json")) {
+        if (uri.hasContentType("application/json")) {
             return true;
         }
         
@@ -173,6 +243,14 @@ public class ExtractorJS extends ContentExtractor {
     public long considerStrings(Extractor ext, 
             CrawlURI curi, CharSequence cs, boolean handlingJSFile) {
         long foundLinks = 0;
+        // chunk paths aren't relative to the page, so they're left out of the speculative links
+        Set<String> chunkPaths = new HashSet<>();
+        for (ChunkFinder finder : getChunkFinders()) {
+            for (ChunkPaths chunks : finder.find(cs)) {
+                chunkPaths.addAll(chunks.paths());
+                foundLinks += considerChunks(ext, curi, chunks, handlingJSFile);
+            }
+        }
         
         Matcher strings =
             TextUtils.getMatcher(JAVASCRIPT_STRING_EXTRACTOR, cs);
@@ -182,8 +260,14 @@ public class ExtractorJS extends ContentExtractor {
             CharSequence subsequence =
             		cs.subSequence(strings.start(2), strings.end(2));
             
-            if (UriUtils.isPossibleUri(subsequence)) {
-                if (considerString(ext, curi, handlingJSFile, subsequence.toString())) {
+            if (UriUtils.isPossibleUri(subsequence)
+                    && !(strings.group(1).equals("`") && strings.group(2).contains("${"))
+                    && !chunkPaths.contains(subsequence.toString())) {
+                LinkContext scriptRelativeContext = handlingJSFile
+                        ? scriptRelativeContext(cs, strings) : null;
+                if (scriptRelativeContext != BARE_SPECIFIER
+                        && considerString(ext, curi, handlingJSFile,
+                                scriptRelativeContext, subsequence.toString())) {
                     foundLinks++;
                 }
             }
@@ -195,8 +279,116 @@ public class ExtractorJS extends ContentExtractor {
     }
 
 
+    /**
+     * Adds the chunks that a bundler's code in the script can load. In a
+     * script file, a public path is used only if the script's own URL is under
+     * it, as it usually is. Otherwise the chunks are resolved against the
+     * script's URL, because frameworks can change the public path at run time,
+     * as Next.js does for assetPrefix.
+     */
+    private long considerChunks(Extractor ext, CrawlURI curi, ChunkPaths chunks,
+            boolean handlingJSFile) {
+        String publicPath = chunks.publicPath();
+        UURI base;
+        List<String> candidates;
+        if (!handlingJSFile) {
+            if (publicPath == null) {
+                // relative to the script, and an inline script has no URL of its own
+                return 0;
+            }
+            base = curi.getBaseURI();
+            candidates = chunks.paths().stream().map(path -> publicPath + path).toList();
+        } else {
+            base = curi.getUURI();
+            String resolved = scriptPublicPath(curi, publicPath);
+            candidates = resolved == null ? chunks.relativeToScript(base.toString())
+                    : chunks.paths().stream().map(path -> resolved + path).toList();
+        }
+        long foundLinks = 0;
+        for (String candidate : candidates) {
+            try {
+                addRelativeTo(curi, ext.getExtractorParameters().getMaxOutlinks(), base,
+                        candidate, JS_CHUNK, EMBED);
+                foundLinks++;
+            } catch (URIException e) {
+                ext.logUriError(e, curi.getUURI(), candidate);
+            }
+        }
+        return foundLinks;
+    }
+
+    /** Returns publicPath resolved, if the script is under it, or null. */
+    private static String scriptPublicPath(CrawlURI curi, String publicPath) {
+        if (publicPath == null) {
+            return null;
+        }
+        UURI page = curi.getVia() != null ? curi.getVia() : curi.getBaseURI();
+        try {
+            String resolved = UURIFactory.getInstance(page, publicPath).toString();
+            return curi.getUURI().toString().startsWith(resolved) ? resolved : null;
+        } catch (URIException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Checks whether the string literal just matched by {@code strings} is one
+     * that browsers resolve against the URL of the script itself rather than
+     * the page that included it.
+     *
+     * @return {@link LinkContext#JS_IMPORT} for a relative static or dynamic
+     *         import, {@link LinkContext#JS_MISC} for
+     *         {@code import.meta.resolve("./x")} or
+     *         {@code new URL("x", import.meta.url)}, which don't necessarily
+     *         load the URL, {@link #BARE_SPECIFIER} for an import of a bare
+     *         specifier like "lodash", which should be ignored, or null if it
+     *         is none of these
+     */
+    private static LinkContext scriptRelativeContext(CharSequence cs, Matcher strings) {
+        if (strings.group(1).length() != 1) {
+            // escaped quotes: this is a string inside another string
+            return null;
+        }
+        String specifier = strings.group(2);
+        int start = strings.start(1);
+        int end = strings.end();
+
+        int lookbehindStart = Math.max(0, start - IMPORT_LOOKBEHIND);
+        int lookaheadEnd = Math.min(cs.length(), end + IMPORT_LOOKBEHIND);
+        if (matches(NEW_URL_BEFORE, cs, lookbehindStart, start)
+                && matches(IMPORT_META_URL_AFTER, cs, end, lookaheadEnd)) {
+            return JS_MISC;
+        }
+
+        boolean urlLike = URL_LIKE_SPECIFIER.matcher(specifier).lookingAt();
+        if (matches(STATIC_IMPORT_BEFORE, cs, lookbehindStart, start)
+                || (matches(DYNAMIC_IMPORT_BEFORE, cs, lookbehindStart, start)
+                    && matches(WHOLE_ARGUMENT_AFTER, cs, end, lookaheadEnd))) {
+            return urlLike ? JS_IMPORT : BARE_SPECIFIER;
+        }
+        if (matches(IMPORT_META_RESOLVE_BEFORE, cs, lookbehindStart, start)) {
+            return urlLike ? JS_MISC : BARE_SPECIFIER;
+        }
+        return null;
+    }
+
+    private static boolean matches(Pattern pattern, CharSequence cs, int from, int to) {
+        return pattern.matcher(cs).region(from, to).useTransparentBounds(true).find();
+    }
+
     protected boolean considerString(Extractor ext, CrawlURI curi,
             boolean handlingJSFile, String candidate) {
+        return considerString(ext, curi, handlingJSFile, null, candidate);
+    }
+
+    /**
+     * @param scriptRelativeContext if not null, resolve the candidate against
+     *        the URL of curi itself, rather than its via or base, as browsers
+     *        do for module imports, and add it with this context
+     */
+    protected boolean considerString(Extractor ext, CrawlURI curi,
+            boolean handlingJSFile, LinkContext scriptRelativeContext,
+            String candidate) {
         try {
             candidate = UNESCAPE_JAVASCRIPT.translate(candidate);
         } catch (Exception e) {
@@ -207,7 +399,11 @@ public class ExtractorJS extends ContentExtractor {
         if (shouldAddUri(curi, candidate)) {
             try {
                 int max = ext.getExtractorParameters().getMaxOutlinks();
-                if (handlingJSFile) {
+                if (scriptRelativeContext != null) {
+                    addRelativeTo(curi, max, curi.getUURI(), candidate, scriptRelativeContext,
+                            scriptRelativeContext == JS_IMPORT ? EMBED : SPECULATIVE);
+                    return true;
+                } else if (handlingJSFile) {
                     addRelativeToVia(curi, max, candidate, JS_MISC, 
                             SPECULATIVE);
                     return true;

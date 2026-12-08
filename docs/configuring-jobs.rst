@@ -269,7 +269,8 @@ Decide Rules
 :deciderule:`TransclusionDecideRule`
     This DecideRule accepts any URI whose path-from-seed ends in at least one non-navlink hop. A navlink hop is
     represented by an "L".  Also, the number of non-navlink hops in the path-from-seed cannot exceed the configured
-    value.
+    value. If ``speculativePageScope`` is set, embeds of HTML pages that were discovered speculatively (for example
+    from JavaScript) are only accepted if that rule accepts the page itself.
 :deciderule:`PrerequisiteAcceptDecideRule`
     This DecideRule accepts all "prerequisite" URIs.  Prerequisite URIs are those whose hops-path has a "P" in the
     last position.
@@ -936,6 +937,305 @@ the whois fetcher will attempt to resolve ``whois:archive.org`` and ``whois:207.
 
 At this time, whois functionality is experimental.  The fetchWhois bean is commented out in the default profile.
 
+
+Browser-based Crawling
+----------------------
+
+Heritrix can load the pages it fetches in a web browser to capture resources that can only be discovered by executing
+JavaScript. The browser is controlled using the standard `WebDriver BiDi <https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi>`_
+protocol, supported by Firefox natively and Chrome via `ChromeDriver <https://developer.chrome.com/docs/chromedriver>`_.
+
+The browser makes its own requests for a page's images, scripts and other resources, so they aren't subject to the crawl
+scope, robots.txt or the frontier's politeness delays. Responses are captured by a proxy server in Heritrix, passed
+through the extractors in the fetch chain and then the disposition chain, which writes them to WARC. Links extracted
+from them are scoped and queued as usual.
+
+Browsers often request only part of a resource, such as a video or audio file, with a Range header. If the requested
+part starts at the beginning, Heritrix fetches and records the whole resource and sends the browser the part it asked
+for. Otherwise, for example when seeking in a video, the part is fetched for the browser without being recorded and the
+whole resource is queued in the frontier instead.
+
+Enabling BrowserProcessor
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pages are loaded in the browser by ``BrowserProcessor``, which runs in the fetch chain after the link extractors. The
+default profile includes it as a commented-out ``browser`` bean:
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor">
+         <property name="behaviors">
+           <list>
+             <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
+             <bean class="org.archive.modules.behaviors.ExtractLinksBehavior" />
+           </list>
+         </property>
+         <property name="concurrency" value="20" />
+         <property name="executable" value="firefox" />
+         <property name="options">
+           <list>
+             <value>-headless</value>
+           </list>
+         </property>
+       </bean>
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       browser(BrowserProcessor) {
+           behaviors = [
+                   new ScrollDownBehavior(),
+                   new ExtractLinksBehavior()
+           ]
+           concurrency = 20
+           executable = 'firefox'
+           options = ['-headless']
+       }
+
+To enable it:
+
+1. Uncomment the ``browser`` bean, and the reference to it at the end of the fetch chain.
+2. Replace ``FetchHTTP`` with ``FetchHTTP2`` (see `HTTP/2`_). ``BrowserProcessor`` uses it to record the browser's
+   requests and for settings such as the user agent.
+3. Install Firefox, or Chrome and a matching version of ChromeDriver.
+
+``executable`` sets the browser to launch. If it isn't set, ``BrowserProcessor`` looks for ``firefox`` and then
+``chromedriver``. ``options`` sets extra command-line arguments for the browser, by default ``--headless``.
+
+Each page open in a browser occupies a toe thread until the browser is done with it, so set ``maxToeThreads`` to at
+least the total ``concurrency`` of all browsers, plus some threads for fetching other URIs.
+
+Configuring behaviors
+~~~~~~~~~~~~~~~~~~~~~
+
+After the page finishes loading, ``BrowserProcessor`` can run a set of behaviors.
+
+- ``ExtractLinksBehavior`` finds links in the page and queues them. This differs from ``ExtractorHTML`` in that it can
+  see links that were dynamically added to the page by JavaScript.
+- ``ScrollDownBehavior`` scrolls down to the bottom of the page so that lazy-loaded content loads.
+- ``PaginationBehavior`` repeatedly clicks a "next page" button, found with the CSS selector set by ``selector``, and
+  extracts links after each click. Use it instead of ``ExtractLinksBehavior``.
+
+Behaviors run in the order they're listed:
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor">
+         <property name="behaviors">
+           <list>
+             <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
+             <bean class="org.archive.modules.behaviors.PaginationBehavior">
+               <property name="selector" value="a.next-page" />
+             </bean>
+           </list>
+         </property>
+       </bean>
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       browser(BrowserProcessor) {
+           behaviors = [
+                   new ScrollDownBehavior(),
+                   new PaginationBehavior(selector: 'a.next-page')
+           ]
+       }
+
+Running browsers on other machines using SSH
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+As browsing is resource intensive, it can be helpful to spread the load across multiple servers.
+``BrowserProcessor`` can be configured to launch browsers on remote machines using SSH.
+
+To set up a remote machine:
+
+1. Create a user for the browser to run as. It must have a POSIX-compatible shell (such as bash).
+2. Install Firefox, or Chrome and a matching version of ChromeDriver, so it's on the ``PATH``.
+
+On the machine Heritrix runs on:
+
+1. Create an SSH key pair for the user Heritrix runs as:
+
+   .. code-block:: bash
+
+       ssh-keygen -t ed25519 -N ''
+
+2. Copy the public key to ``~/.ssh/authorized_keys`` on the remote machine:
+
+   .. code-block:: bash
+
+       ssh-copy-id crawler@browser1.example.org
+
+3. Connect once and accept the host key, then check that connecting works without any prompts:
+
+   .. code-block:: bash
+
+       ssh -o BatchMode=yes crawler@browser1.example.org firefox --version
+
+Add the machine to the ``browsers`` list in the ``BrowserProcessor`` bean:
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <property name="browsers">
+         <list>
+           <value>local</value>
+           <value>ssh://crawler@browser1.example.org</value>
+           <bean class="org.archive.crawler.processor.SshBrowser">
+             <property name="uri" value="ssh://crawler@browser2.example.org" />
+             <property name="concurrency" value="40" />
+             <property name="executable" value="/opt/firefox/firefox" />
+           </bean>
+         </list>
+       </property>
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       browsers = [
+               'local',
+               'ssh://crawler@browser1.example.org',
+               new SshBrowser(uri: 'ssh://crawler@browser2.example.org', concurrency: 40,
+                       executable: '/opt/firefox/firefox')
+       ]
+
+Using Selenium Grid
+~~~~~~~~~~~~~~~~~~~
+
+``BrowserProcessor`` can also open browsers on a `Selenium Grid <https://www.selenium.dev/documentation/grid/>`_
+(version 4 or later), or another WebDriver server that supports WebDriver BiDi. Each Grid entry in ``browsers`` opens
+one browser on the Grid, which loads up to ``concurrency`` pages at once in separate tabs. To use several of the Grid's
+nodes, list the Grid multiple times.
+
+The browsers on the Grid connect directly to the recording proxy in Heritrix, so it must listen on an address they can
+reach. Set ``proxyBindAddress`` to an address of the machine Heritrix runs on, ``proxyHost`` to the address the Grid's
+browsers should connect to, and ``proxyAllowedAddresses`` to the addresses their connections come from. The proxy
+always accepts connections from the local machine. Setting ``proxyPort`` gives the proxy a fixed port, which can be
+opened in a firewall.
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor">
+         <property name="browsers">
+           <list>
+             <value>http://grid.example.org:4444</value>
+             <bean class="org.archive.crawler.processor.GridBrowser">
+               <property name="uri" value="http://grid.example.org:4444" />
+               <property name="browserName" value="firefox" />
+               <property name="concurrency" value="40" />
+             </bean>
+           </list>
+         </property>
+         <property name="proxyBindAddress" value="192.168.1.10" />
+         <property name="proxyHost" value="192.168.1.10" />
+         <property name="proxyAllowedAddresses">
+           <list>
+             <value>192.168.1.0/24</value>
+           </list>
+         </property>
+       </bean>
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       browser(BrowserProcessor) {
+           browsers = [
+                   'http://grid.example.org:4444',
+                   new GridBrowser(uri: 'http://grid.example.org:4444', browserName: 'firefox', concurrency: 40)
+           ]
+           proxyBindAddress = '192.168.1.10'
+           proxyHost = '192.168.1.10'
+           proxyAllowedAddresses = ['192.168.1.0/24']
+       }
+
+The Grid chooses between Chrome and Firefox unless ``browserName`` is set to ``chrome``, ``firefox`` or
+``MicrosoftEdge``. A Grid whose browsers run on the same machine as Heritrix can use the default proxy settings.
+
+Anyone who can reach the Grid can drive its browsers, so consider enabling its authentication. Give the username and
+password in the URI, as in ``http://user:password@grid.example.org:4444``, or set the ``username`` and ``password``
+properties of ``GridBrowser``.
+
+The Grid's nodes need their WebDriver drivers (ChromeDriver, geckodriver or msedgedriver) installed in advance as they
+cannot be downloaded through the recording proxy. The official Selenium Docker images already include them.
+You can have Selenium Manager download them on a node with:
+
+.. code-block:: bash
+
+    ~/.cache/selenium/manager/*/selenium-manager --browser chrome
+    ~/.cache/selenium/manager/*/selenium-manager --browser firefox
+    ~/.cache/selenium/manager/*/selenium-manager --browser MicrosoftEdge
+
+On Kubernetes, the `Selenium Grid Helm chart <https://github.com/SeleniumHQ/docker-selenium/tree/trunk/charts/selenium-grid>`_
+can autoscale nodes with KEDA. As idle browsers are closed after ``browserIdleTimeoutSeconds``, ending their sessions,
+nodes can scale down while the crawl is quiet.
+
+.. _replaying-subresources:
+
+Replaying subresources
+~~~~~~~~~~~~~~~~~~~~~~
+
+Pages on the same site usually share stylesheets, scripts, fonts and images. The browser's own cache avoids fetching
+some of them again, but it isn't shared between browsers and is lost when a browser restarts. Heritrix can also keep an
+index of responses written to WARC files and replay recent captures to the browser instead of fetching them again.
+
+To enable this, uncomment the ``captureIndex`` bean in the default profile:
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <bean id="captureIndex" class="org.archive.modules.index.BdbCaptureIndex" />
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       captureIndex(BdbCaptureIndex)
+
+The WARC writer and ``BrowserProcessor`` pick up the index automatically. As responses are written to WARC files, the
+writer adds them to the index. When a browser requests a subresource that was captured within ``replayMaxAgeSeconds``
+(one day by default), ``BrowserProcessor`` reads the response back from its WARC file and serves it to the browser
+instead of fetching it again. Replayed subresources aren't logged, run through link extractors or written to WARC
+again, since that already happened when they were first captured. Set ``replayMaxAgeSeconds`` on ``BrowserProcessor``
+to 0 to turn replay off.
+
+Don't move or delete WARC files while their captures may still be replayed. If a capture can't be read back, the
+subresource is fetched as usual.
+
+The index is stored in the job's BDB state and keeps an entry for every response written during the crawl.
+
+Monitoring the browsers
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``BrowserProcessor`` entry in the processors report (``processors-report.txt``) shows how each browser is doing::
+
+    Processor: org.archive.crawler.processor.BrowserProcessor
+      Pages visited: 846
+      Subresources recorded: 24318
+      Subresources replayed: 9152
+      Browser 0: up, 3 open tabs, 312 pages visited, 0 restarts
+      Browser 1: idle, 0 open tabs, 297 pages visited, 2 restarts
+      Browser 2: down, 0 open tabs, 238 pages visited, 1 restarts, last failure: java.io.IOException: ssh did not report the port forwarded to the proxy
+      Behavior: org.archive.modules.behaviors.ScrollDownBehavior
+      Behavior: org.archive.modules.behaviors.ExtractLinksBehavior
+        Links extracted: 41275
+
+A browser is *up* when it's running, and *idle* when it has been closed after ``browserIdleTimeoutSeconds`` with no
+open pages. It's launched again when a page needs it, and is *waking* while it starts. A browser that failed to
+launch or crashed is *down*, and is retried in the background. A browser that can't reach the recording proxy fails to
+launch, with a last failure such as ``Browser 3 did not reach the recording proxy at 192.168.1.10:8443 within 10
+seconds``.
 
 Modifying a Running Job
 -----------------------

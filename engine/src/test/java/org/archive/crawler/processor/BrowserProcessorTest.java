@@ -1,12 +1,16 @@
 package org.archive.crawler.processor;
 
 import com.sun.net.httpserver.HttpServer;
+import org.archive.bdb.BdbModule;
 import org.archive.crawler.framework.CrawlController;
 import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
 import org.archive.modules.fetcher.DefaultServerCache;
 import org.archive.modules.fetcher.FetchHTTP2;
+import org.archive.modules.index.BdbCaptureIndex;
+import org.archive.modules.writer.WARCWriterChainProcessor;
 import org.archive.net.UURIFactory;
+import org.archive.spring.ConfigPath;
 import org.archive.url.URIException;
 import org.archive.util.Recorder;
 import org.eclipse.jetty.proxy.ProxyHandler;
@@ -20,9 +24,13 @@ import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
 import static java.lang.System.Logger.Level.DEBUG;
@@ -38,8 +46,9 @@ class BrowserProcessorTest {
     private static FetchHTTP2 fetcher;
     private static BrowserProcessor browserProcessor;
     private static String baseUrl;
+    private static volatile int serverRequests;
     private static ArrayList<CrawlURI> subrequests;
-    private static CrawlController crawlController;
+    private static final List<String> rangeHeaders = Collections.synchronizedList(new ArrayList<>());
     private final Set<Recorder> recorders = new HashSet<>();
     @TempDir
     static Path tempDir;
@@ -82,7 +91,7 @@ class BrowserProcessorTest {
     @Test
     public void testPaginationBehavior() throws IOException, InterruptedException {
         var defaultBehaviors = browserProcessor.getBehaviors();
-        browserProcessor.setBehaviors(List.of(new PaginationBehavior(null)));
+        browserProcessor.setBehaviors(List.of(new PaginationBehavior()));
         try {
             CrawlURI crawlURI = newCrawlURI(baseUrl + "paginated");
             fetcher.process(crawlURI);
@@ -101,19 +110,315 @@ class BrowserProcessorTest {
     }
 
     @Test
+    public void testRangeRequests() throws IOException, InterruptedException {
+        var defaultBehaviors = browserProcessor.getBehaviors();
+        var results = new ArrayList<Object>();
+        browserProcessor.setBehaviors(List.of(page -> results.add(page.evalPromise("""
+                async () => {
+                    const responses = [];
+                    for (const range of ['bytes=0-3', 'bytes=6-']) {
+                        const r = await fetch('/range.bin', {headers: {Range: range}, cache: 'no-store'});
+                        responses.push(r.status + ' ' + r.headers.get('Content-Range') + ' ' + await r.text());
+                    }
+                    return responses;
+                }"""))));
+        rangeHeaders.clear();
+        try {
+            CrawlURI crawlURI = newCrawlURI(baseUrl + "paginated");
+            fetcher.process(crawlURI);
+            assertEquals(200, crawlURI.getFetchStatus());
+            browserProcessor.innerProcess(crawlURI);
+
+            assertEquals(List.of(List.of("206 bytes 0-3/10 0123", "206 bytes 6-9/10 6789")), results);
+            assertEquals(List.of("null", "bytes=6-"), rangeHeaders,
+                    "a range from the start should be fetched whole, others passed through");
+            List<CrawlURI> recorded = subrequests.stream()
+                    .filter(curi -> curi.getURI().equals(baseUrl + "range.bin")).toList();
+            assertEquals(1, recorded.size(), "only the whole resource should be recorded");
+            assertEquals(200, recorded.get(0).getFetchStatus());
+            assertEquals(10, recorded.get(0).getContentLength());
+            assertTrue(crawlURI.getOutLinks().stream()
+                            .anyMatch(link -> link.getURI().equals(baseUrl + "range.bin")),
+                    "the passed through resource should be queued");
+        } finally {
+            browserProcessor.setBehaviors(defaultBehaviors);
+        }
+    }
+
+    @Test
     public void testBrowserRestart() throws IOException, InterruptedException {
-        long restartsBefore = browserProcessor.browserRestarts.get();
-        browserProcessor.webdriver.close(); // simulate the browser dying
+        int restartsBefore = browserProcessor.pool.get(0).restarts;
+        browserProcessor.pool.get(0).driver.close(); // simulate the browser dying
 
         CrawlURI crawlURI = newCrawlURI(baseUrl);
         fetcher.process(crawlURI);
         assertEquals(200, crawlURI.getFetchStatus());
         browserProcessor.innerProcess(crawlURI);
 
-        assertEquals(restartsBefore + 1, browserProcessor.browserRestarts.get(),
+        assertEquals(restartsBefore + 1, browserProcessor.pool.get(0).restarts,
                 "browser should have been restarted");
         assertTrue(crawlURI.getAnnotations().contains("browser"),
                 "page should have been visited by the restarted browser");
+    }
+
+    @Test
+    public void testUnresponsiveBrowserRestart() throws IOException, InterruptedException {
+        var processor = newBrowserProcessor("unresponsive", List.of("local"));
+        processor.start();
+        try {
+            ProcessHandle browserProcess = browserProcess("unresponsive", 0);
+            processor.setBehaviors(List.of(page -> {
+                if (browserProcess.isAlive()) {
+                    processor.pool.get(0).driver.setCommandTimeout(Duration.ofSeconds(2));
+                    suspend(browserProcess);
+                    page.eval("() => 1");
+                }
+            }));
+
+            CrawlURI crawlURI = visit(processor, null);
+            assertTrue(crawlURI.getAnnotations().contains("browser"),
+                    "page should have been visited by the restarted browser");
+            assertEquals(1, processor.pool.get(0).restarts);
+            assertFalse(browserProcess.isAlive(), "suspended browser should have been killed");
+        } finally {
+            processor.stop();
+        }
+    }
+
+    @Test
+    public void testIdleBrowserIsClosedAndRelaunched() throws Exception {
+        var processor = newBrowserProcessor("idle", List.of("local"));
+        processor.setBrowserIdleTimeoutSeconds(1);
+        processor.start();
+        try {
+            browserProcess("idle", 0).onExit().get(10, TimeUnit.SECONDS);
+            assertEquals(BrowserProcessor.Browser.State.IDLE, processor.pool.get(0).state);
+
+            CrawlURI crawlURI = visit(processor, null);
+            assertTrue(crawlURI.getAnnotations().contains("browser"),
+                    "page should have been visited by the relaunched browser");
+            assertEquals(0, processor.pool.get(0).restarts);
+            assertNull(processor.pool.get(0).lastFailure);
+        } finally {
+            processor.stop();
+        }
+    }
+
+    private static ProcessHandle browserProcess(String processorName, int browserId) {
+        String profileDir = tempDir.resolve(processorName + "/profile-" + browserId).toString();
+        return ProcessHandle.current().children()
+                .filter(p -> p.info().commandLine().orElse("").contains(profileDir))
+                .findFirst().orElseThrow();
+    }
+
+    private static void suspend(ProcessHandle process) {
+        var command = new ArrayList<>(List.of("kill", "-STOP", String.valueOf(process.pid())));
+        process.descendants().forEach(p -> command.add(String.valueOf(p.pid())));
+        try {
+            assertEquals(0, new ProcessBuilder(command).start().waitFor());
+        } catch (IOException | InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testSeveralBrowsers() throws IOException, InterruptedException {
+        var processor = newBrowserProcessor("several", List.of("local", "local"));
+        processor.setMinBrowsers(2);
+        processor.start();
+        try {
+            // queue keys "b" and "a" hash to browsers 0 and 1
+            visit(processor, "b");
+            visit(processor, "a");
+            assertEquals(1, processor.pool.get(0).pagesVisited);
+            assertEquals(1, processor.pool.get(1).pagesVisited);
+
+            processor.pool.get(1).driver.close(); // simulate the browser dying
+            CrawlURI crawlURI = visit(processor, "a");
+            assertTrue(crawlURI.getAnnotations().contains("browser"),
+                    "page should have been visited after the restart");
+            awaitUp(processor, 1);
+            assertEquals(0, processor.pool.get(0).restarts);
+            assertEquals(1, processor.pool.get(1).restarts);
+        } finally {
+            processor.stop();
+        }
+    }
+
+    @Test
+    public void testStartWithBrowserThatFailsToLaunch() throws IOException, InterruptedException {
+        preventLaunch("one-fails", 1);
+        var processor = newBrowserProcessor("one-fails", List.of("local", "local"));
+        processor.start();
+        try {
+            assertEquals(BrowserProcessor.Browser.State.UP, processor.pool.get(0).state);
+            assertEquals(BrowserProcessor.Browser.State.DOWN, processor.pool.get(1).state);
+            String report = processor.report();
+            assertTrue(report.contains("Browser 1: down") && report.contains("FileAlreadyExistsException"), report);
+
+            CrawlURI crawlURI = visit(processor, "a"); // hashes to browser 1
+            assertTrue(crawlURI.getAnnotations().contains("browser"));
+            assertEquals(1, processor.pool.get(0).pagesVisited);
+        } finally {
+            processor.stop();
+        }
+    }
+
+    @Test
+    public void testStartFailsIfNoBrowserLaunches() throws IOException {
+        preventLaunch("none-start", 0);
+        preventLaunch("none-start", 1);
+        var processor = newBrowserProcessor("none-start", List.of("local", "local"));
+        assertThrows(IllegalStateException.class, processor::start);
+        assertFalse(processor.isRunning());
+    }
+
+    @Test
+    public void testBrowserBeanOverrides() {
+        var failing = new LocalBrowser();
+        failing.setExecutable("/nonexistent/firefox");
+        var narrow = new LocalBrowser();
+        narrow.setConcurrency(1);
+        var processor = newBrowserProcessor("overrides", List.of(failing, narrow, "local"));
+        processor.start();
+        try {
+            assertEquals(BrowserProcessor.Browser.State.DOWN, processor.pool.get(0).state);
+            assertTrue(processor.pool.get(0).lastFailure.contains("/nonexistent/firefox"),
+                    processor.pool.get(0).lastFailure);
+            assertEquals(1, processor.pool.get(1).concurrency());
+            assertEquals(processor.getConcurrency(), processor.pool.get(2).concurrency());
+        } finally {
+            processor.stop();
+        }
+    }
+
+    @Test
+    public void testRejectsUnsupportedBrowser() {
+        for (String browser : List.of("remote", "ssh:host", "ftp://user:secret@host", "http://user:secret@host/ x")) {
+            var processor = newBrowserProcessor("unsupported", List.of(browser));
+            var e = assertThrows(IllegalArgumentException.class, processor::start, browser);
+            assertFalse(e.getMessage().contains("secret"), e.getMessage());
+        }
+    }
+
+    @Test
+    public void testGridCredentialsInUri() {
+        var grid = new GridBrowser();
+        grid.setUri("https://us%40er:p%3Ass:word@grid:4444/wd/hub");
+        assertEquals("us@er", grid.getUsername());
+        assertEquals("p:ss:word", grid.getPassword());
+        assertEquals("https://grid:4444/wd/hub", grid.getUri());
+    }
+
+    /**
+     * Run with e.g. {@code -DgridUrl=http://localhost:4444 -DgridProxyHost=host.docker.internal}, and
+     * {@code -DgridAllowedAddresses=} the Grid nodes' addresses unless their requests arrive from loopback.
+     * {@code -DgridBrowserName=chrome} or {@code firefox} asks for that browser.
+     */
+    @Test
+    @EnabledIfSystemProperty(named = "gridUrl", matches = ".+")
+    public void testGrid() throws IOException, InterruptedException {
+        var grid = new GridBrowser();
+        grid.setUri(System.getProperty("gridUrl"));
+        grid.setBrowserName(System.getProperty("gridBrowserName"));
+        var processor = newBrowserProcessor("grid", List.of(grid));
+        processor.setProxyBindAddress("0.0.0.0");
+        processor.setProxyHost(System.getProperty("gridProxyHost"));
+        String allowedAddresses = System.getProperty("gridAllowedAddresses");
+        if (allowedAddresses != null) processor.setProxyAllowedAddresses(List.of(allowedAddresses.split(",")));
+        processor.start();
+        try {
+            CrawlURI crawlURI = visit(processor, null);
+            assertTrue(crawlURI.getAnnotations().contains("browser"));
+            assertEquals("/link", crawlURI.getOutLinks().iterator().next().getUURI().getPath());
+            var paths = new HashSet<String>();
+            for (CrawlURI curi : subrequests) paths.add(curi.getUURI().getPath());
+            assertTrue(paths.containsAll(Set.of("/style.css", "/gzip", "/post-json")), paths.toString());
+        } finally {
+            processor.stop();
+        }
+    }
+
+    @Test
+    public void testReplayFromCaptureIndex() throws Exception {
+        var bdb = new BdbModule();
+        bdb.setDir(new ConfigPath("bdb", tempDir.resolve("replay-bdb").toString()));
+        bdb.start();
+        var index = new BdbCaptureIndex();
+        index.setBdbModule(bdb);
+        index.start();
+        var writer = new WARCWriterChainProcessor();
+        writer.setDirectory(new ConfigPath("warcs", tempDir.resolve("replay-warcs").toString()));
+        writer.setServerCache(new DefaultServerCache());
+        var metadata = new CrawlMetadata();
+        metadata.afterPropertiesSet();
+        writer.setMetadataProvider(metadata);
+        writer.setCaptureIndex(index);
+        writer.start();
+
+        // two browsers, so the second page is loaded with a cold cache
+        var processor = newBrowserProcessor("replay", List.of("local", "local"));
+        processor.setMinBrowsers(2);
+        processor.setCaptureIndex(index);
+        var dispositionChain = processor.crawlController.getDispositionChain();
+        var dispositionProcessors = new ArrayList<Processor>(List.of(writer));
+        dispositionProcessors.addAll(dispositionChain.getProcessors());
+        dispositionChain.setProcessors(dispositionProcessors);
+        var results = new ArrayList<List<Object>>();
+        processor.setBehaviors(List.of(page -> results.add(List.of(
+                page.eval("() => getComputedStyle(document.body).color"),
+                page.evalPromise("() => fetch('/gzip').then(r => r.text())"),
+                page.evalPromise("""
+                        async () => {
+                            await fetch('/range.bin', {headers: {Range: 'bytes=0-'}}).then(r => r.text());
+                            const r = await fetch('/range.bin', {headers: {Range: 'bytes=2-4'}, cache: 'no-store'});
+                            return r.status + ' ' + r.headers.get('Content-Range') + ' ' + await r.text();
+                        }""")))));
+        processor.start();
+        try {
+            visit(processor, "b"); // browser 0
+            Set<String> recordedPaths = new HashSet<>();
+            for (CrawlURI curi : subrequests) recordedPaths.add(curi.getUURI().getPath());
+            assertTrue(recordedPaths.containsAll(Set.of("/style.css", "/gzip", "/range.bin")),
+                    recordedPaths.toString());
+            long replayedBefore = processor.subresourcesReplayed.get();
+
+            subrequests.clear();
+            rangeHeaders.clear();
+            visit(processor, "a"); // browser 1
+            Set<String> fetchedPaths = new HashSet<>();
+            for (CrawlURI curi : subrequests) fetchedPaths.add(curi.getUURI().getPath());
+            assertFalse(fetchedPaths.contains("/style.css"), fetchedPaths.toString());
+            assertFalse(fetchedPaths.contains("/gzip"), fetchedPaths.toString());
+            assertFalse(fetchedPaths.contains("/range.bin"), fetchedPaths.toString());
+            assertEquals(List.of(), rangeHeaders, "range requests should be replayed");
+            assertTrue(fetchedPaths.contains("/post-json"), "POST requests shouldn't be replayed");
+            assertTrue(processor.subresourcesReplayed.get() >= replayedBefore + 2);
+            assertEquals(results.get(0), results.get(1), "replayed page should look the same");
+            assertEquals(List.of("rgb(255, 0, 0)", "/*hello world*/", "206 bytes 2-4/10 234"),
+                    results.get(1));
+        } finally {
+            processor.stop();
+            writer.stop();
+            index.stop();
+            bdb.close();
+        }
+    }
+
+    private static void awaitUp(BrowserProcessor processor, int browserId) throws InterruptedException {
+        synchronized (processor.tabsLock) {
+            while (processor.pool.get(browserId).state != BrowserProcessor.Browser.State.UP) {
+                processor.tabsLock.wait();
+            }
+        }
+    }
+
+    /**
+     * Puts a file where the browser's profile directory should be so launching it fails.
+     */
+    private static void preventLaunch(String processorName, int browserId) throws IOException {
+        Path scratchDir = Files.createDirectories(tempDir.resolve(processorName));
+        Files.createFile(scratchDir.resolve("profile-" + browserId));
     }
 
     @Test
@@ -185,6 +490,27 @@ class BrowserProcessorTest {
         }
     }
 
+    @Test
+    public void testProxyRejectsRequestWithoutPage() throws IOException {
+        int requestsBefore = serverRequests;
+        try (var socket = new Socket(InetAddress.getLoopbackAddress(), browserProcessor.proxy.getPort())) {
+            socket.getOutputStream().write(("GET " + baseUrl + " HTTP/1.0\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+            assertTrue(response.startsWith("HTTP/1.1 403 "), response);
+            assertTrue(response.endsWith("Missing or invalid Heritrix-Request-ID header\n"), response);
+        }
+        assertEquals(requestsBefore, serverRequests, "request should not have been forwarded");
+    }
+
+    private CrawlURI visit(BrowserProcessor processor, String queueKey) throws IOException, InterruptedException {
+        CrawlURI crawlURI = newCrawlURI(baseUrl);
+        crawlURI.setClassKey(queueKey);
+        fetcher.process(crawlURI);
+        assertEquals(200, crawlURI.getFetchStatus());
+        processor.innerProcess(crawlURI);
+        return crawlURI;
+    }
+
     private CrawlURI newCrawlURI(String uri) throws URIException {
         CrawlURI curi = new CrawlURI(UURIFactory.getInstance(uri));
         Recorder recorder = new Recorder(tempDir.toFile(), "fetcher");
@@ -216,6 +542,7 @@ class BrowserProcessorTest {
         httpServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), -1);
         httpServer.createContext("/", exchange -> {
             logger.log(DEBUG, "Server received request: {0} {1}",  exchange.getRequestMethod(), exchange.getRequestURI());
+            serverRequests++;
             String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
             if (userAgent != null) exchange.getResponseHeaders().add("Reflected-User-Agent", userAgent);
             String contentType = "text/html";
@@ -228,11 +555,11 @@ class BrowserProcessorTest {
                         <a href="/link">link</a>
                         <img src=img.jpg>
                         <script>
-                            fetch('/post-json', {
-                                method: 'POST',
-                                headers: {'Content-Type': 'application/json'},
-                                body: '%s'
-                            });
+                            // synchronous so the page doesn't finish loading before the POST
+                            const xhr = new XMLHttpRequest();
+                            xhr.open('POST', '/post-json', false);
+                            xhr.setRequestHeader('Content-Type', 'application/json');
+                            xhr.send('%s');
                         </script>
                         """.formatted(JSON_POST_BODY);
                 case "/style.css" -> {
@@ -267,6 +594,25 @@ class BrowserProcessorTest {
                     body = "x".repeat(100_000);
                     contentType = "application/octet-stream";
                 }
+                case "/range.bin" -> {
+                    String range = exchange.getRequestHeaders().getFirst("Range");
+                    rangeHeaders.add(String.valueOf(range));
+                    byte[] bytes = "0123456789".getBytes();
+                    int first = 0;
+                    int last = bytes.length - 1;
+                    if (range != null) {
+                        String[] positions = range.substring("bytes=".length()).split("-", -1);
+                        first = Integer.parseInt(positions[0]);
+                        if (!positions[1].isEmpty()) last = Integer.parseInt(positions[1]);
+                        exchange.getResponseHeaders().add("Content-Range",
+                                "bytes " + first + "-" + last + "/" + bytes.length);
+                    }
+                    exchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+                    exchange.sendResponseHeaders(range == null ? 200 : 206, last - first + 1);
+                    exchange.getResponseBody().write(bytes, first, last - first + 1);
+                    exchange.close();
+                    return;
+                }
                 case "/gzip" -> {
                     exchange.getResponseHeaders().add("Content-Encoding", "gzip");
                     exchange.sendResponseHeaders(200, 0);
@@ -295,13 +641,17 @@ class BrowserProcessorTest {
         fetcher = new FetchHTTP2(new DefaultServerCache(), null);
         fetcher.setUserAgentProvider(new CrawlMetadata());
         fetcher.start();
-        crawlController = new CrawlController();
-        crawlController.getScratchDir().setPath(tempDir.toString());
+        subrequests = new ArrayList<>();
+        browserProcessor = newBrowserProcessor("default", List.of("local"));
+        browserProcessor.start();
+    }
+
+    private static BrowserProcessor newBrowserProcessor(String name, List<?> browsers) {
+        var crawlController = new CrawlController();
+        crawlController.getScratchDir().setPath(tempDir.resolve(name).toString());
         FetchChain fetchChain = new FetchChain();
         fetchChain.setProcessors(List.of());
         crawlController.setFetchChain(fetchChain);
-
-        subrequests = new ArrayList<>();
 
         DispositionChain dispositionChain = new DispositionChain();
         dispositionChain.setProcessors(List.of(new Processor() {
@@ -316,8 +666,10 @@ class BrowserProcessorTest {
             }
         }));
         crawlController.setDispositionChain(dispositionChain);
-        browserProcessor = new BrowserProcessor(fetcher, crawlController, event -> {}, null);
-            browserProcessor.start();
+        var processor = new BrowserProcessor(fetcher, crawlController, event -> {}, null);
+        processor.setBrowsers(browsers);
+        processor.setExecutable(System.getProperty("browserExecutable"));
+        return processor;
     }
 
     @AfterAll

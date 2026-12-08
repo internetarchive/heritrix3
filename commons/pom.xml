@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>org.archive</groupId>
 		<artifactId>heritrix</artifactId>
-		<version>3.18.1-SNAPSHOT</version>
+		<version>3.19.1-SNAPSHOT</version>
 	</parent>
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>org.archive.heritrix</groupId>
@@ -75,7 +75,7 @@
 		<dependency>
 			<groupId>dnsjava</groupId>
 			<artifactId>dnsjava</artifactId>
-			<version>3.7.0</version>
+			<version>3.7.1</version>
 			<scope>compile</scope>
 		</dependency>
 		<!--
@@ -139,7 +139,7 @@
 		<dependency>
 			<groupId>org.netpreserve.commons</groupId>
 			<artifactId>webarchive-commons</artifactId>
-			<version>3.0.5</version>
+			<version>3.1.0</version>
 		</dependency>
 
 		<dependency>
@@ -208,6 +208,6 @@
 	</build>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<spring.version>7.0.10</spring.version>
+		<spring.version>7.1.0</spring.version>
 	</properties>
 </project>
