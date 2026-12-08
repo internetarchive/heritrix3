@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -60,7 +61,7 @@ public class ExtractorHTTPTest extends ProcessorTestBase {
         CrawlURI map = curi.getOutLinks().stream().filter(link -> link.toString().equals(expected)).findFirst().orElseThrow();
         String canonicalHeader = header.equalsIgnoreCase("SourceMap") ? "SourceMap:" : "X-SourceMap:";
         assertEquals(canonicalHeader, map.getViaContext().toString());
-        assertEquals("R", map.getPathFromSeed());
+        assertEquals("E", map.getPathFromSeed());
         assertEquals(1, extractor.numberOfLinksExtracted.get());
         assertFalse(curi.hasBeenLinkExtracted());
     }
@@ -102,10 +103,12 @@ public class ExtractorHTTPTest extends ProcessorTestBase {
         curi.putHttpResponseHeader("Content-Location", "canonical.js");
         curi.putHttpResponseHeader("Refresh", "0;url=refresh.js");
         new ExtractorHTTP().process(curi);
-        assertEquals(Set.of("https://cdn.example.org/assets/redirect.js",
-                "https://cdn.example.org/assets/canonical.js",
-                "https://cdn.example.org/assets/refresh.js",
-                "https://cdn.example.org/favicon.ico"), urls(curi));
+        Map<String, String> paths = curi.getOutLinks().stream()
+                .collect(Collectors.toMap(CrawlURI::toString, CrawlURI::getPathFromSeed));
+        assertEquals(Map.of("https://cdn.example.org/assets/redirect.js", "R",
+                "https://cdn.example.org/assets/canonical.js", "I",
+                "https://cdn.example.org/assets/refresh.js", "R",
+                "https://cdn.example.org/favicon.ico", "I"), paths);
     }
 
     private CrawlURI script() throws Exception {

@@ -112,7 +112,7 @@ public class ExtractorHTTP extends Extractor {
         // A standard header takes precedence, even if it does not contain a
         // crawlable URL. Inline data maps have no external resource to fetch.
         if (url != null && !url.isBlank() && !UriUtils.isDataUri(url)) {
-            addHeaderLink(curi, headerName, url.trim());
+            addHeaderLink(curi, headerName, url.trim(), Hop.EMBED);
         }
     }
 
@@ -149,10 +149,14 @@ public class ExtractorHTTP extends Extractor {
     }
     
     protected void addHeaderLink(CrawlURI curi, String headerName, String url) {
+        addHeaderLink(curi, headerName, url, Hop.REFER);
+    }
+
+    private void addHeaderLink(CrawlURI curi, String headerName, String url, Hop hop) {
         try {
             UURI dest = UURIFactory.getInstance(curi.getUURI(), url);
             LinkContext lc = HTMLLinkContext.get(headerName+":");
-            addOutlink(curi, dest.toString(), lc, Hop.REFER);
+            addOutlink(curi, dest.toString(), lc, hop);
             numberOfLinksExtracted.incrementAndGet();
         } catch (URIException e) {
             logUriError(e, curi.getUURI(), url);
