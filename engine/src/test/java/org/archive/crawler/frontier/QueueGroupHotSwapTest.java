@@ -305,13 +305,13 @@ public class QueueGroupHotSwapTest {
     }
 
     @Test
-    public void testAddSameMemberTwiceThenRemoveOnceLeavesOneMatcher() {
-        // addSurtMember is not idempotent: a duplicate matcher is stored, and
-        // a single removal only removes one of them.
+    public void testAddSameMemberTwiceIsRejectedSoOneRemovalIsEnough() {
+        // a duplicate matcher is refused: no duplicate is stored, so a single
+        // removal takes the queue out of the group.
         assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
-        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
+        assertFalse(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,op,"));
-        assertSame(group, mgr.groupFor("eu,europa,op,"));
+        assertNull(mgr.groupFor("eu,europa,op,"));
     }
 
     @Test

@@ -181,7 +181,8 @@ public class QueueGroup implements Serializable {
 
     public void setGroupMembersByHost(List<String> groupMembersByHost) {
         this.groupMembersByHost = (groupMembersByHost != null)
-                ? new CopyOnWriteArrayList<String>(groupMembersByHost)
+                ? new CopyOnWriteArrayList<String>(
+                        new java.util.LinkedHashSet<String>(groupMembersByHost))
                 : new CopyOnWriteArrayList<String>();
     }
 
@@ -190,9 +191,16 @@ public class QueueGroup implements Serializable {
     }
 
     public void setGroupMembersByRegex(List<Pattern> groupMembersByRegex) {
-        this.groupMembersByRegex = (groupMembersByRegex != null)
-                ? new CopyOnWriteArrayList<Pattern>(groupMembersByRegex)
-                : new CopyOnWriteArrayList<Pattern>();
+        List<Pattern> unique = new ArrayList<Pattern>();
+        if (groupMembersByRegex != null) {
+            java.util.Set<String> seen = new java.util.HashSet<String>();
+            for (Pattern p : groupMembersByRegex) {
+                if (p == null || seen.add(p.pattern())) {
+                    unique.add(p);
+                }
+            }
+        }
+        this.groupMembersByRegex = new CopyOnWriteArrayList<Pattern>(unique);
     }
 
     public List<String> getGroupMembersBySurt() {
@@ -201,7 +209,8 @@ public class QueueGroup implements Serializable {
 
     public void setGroupMembersBySurt(List<String> groupMembersBySurt) {
         this.groupMembersBySurt = (groupMembersBySurt != null)
-                ? new CopyOnWriteArrayList<String>(groupMembersBySurt)
+                ? new CopyOnWriteArrayList<String>(
+                        new java.util.LinkedHashSet<String>(groupMembersBySurt))
                 : new CopyOnWriteArrayList<String>();
     }
 

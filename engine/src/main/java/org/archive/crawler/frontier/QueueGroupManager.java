@@ -292,37 +292,61 @@ public class QueueGroupManager implements Serializable {
         return removed;
     }
     
+    /**
+     * Add an exact-host matcher to the named group, at runtime. A matcher
+     * already present in the group is not added a second time.
+     *
+     * @return true if the matcher was added; false if the group does not exist
+     *         or the matcher was already a member of it
+     */
     public synchronized boolean addMemberByHost(String groupName, String member) {
-        for (QueueGroup g : groups) {
-            if (g.getName() != null && g.getName().equals(groupName)) {
-                g.getGroupMembersByHost().add(member);
-                clearCache();
-                return true;
-            }
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || g.getGroupMembersByHost().contains(member)) {
+            return false;
         }
-        return false;
+        g.getGroupMembersByHost().add(member);
+        clearCache();
+        return true;
     }
 
+    /**
+     * Add a regex matcher to the named group, at runtime. A matcher with the
+     * same pattern string is not added a second time.
+     *
+     * @return true if the matcher was added; false if the group does not exist
+     *         or the matcher was already a member of it
+     */
     public synchronized boolean addMemberByRegex(String groupName, String member) {
-        for (QueueGroup g : groups) {
-            if (g.getName() != null && g.getName().equals(groupName)) {
-                g.getGroupMembersByRegex().add(Pattern.compile(member));
-                clearCache();
-                return true;
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null) {
+            return false;
+        }
+        Pattern pattern = Pattern.compile(member);
+        for (Pattern existing : g.getGroupMembersByRegex()) {
+            if (existing.pattern().equals(pattern.pattern())) {
+                return false;
             }
         }
-        return false;
+        g.getGroupMembersByRegex().add(pattern);
+        clearCache();
+        return true;
     }
 
+    /**
+     * Add a SURT-prefix matcher to the named group, at runtime. A matcher
+     * already present in the group is not added a second time.
+     *
+     * @return true if the matcher was added; false if the group does not exist
+     *         or the matcher was already a member of it
+     */
     public synchronized boolean addMemberBySurt(String groupName, String member) {
-        for (QueueGroup g : groups) {
-            if (g.getName() != null && g.getName().equals(groupName)) {
-                g.getGroupMembersBySurt().add(member);
-                clearCache();
-                return true;
-            }
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || g.getGroupMembersBySurt().contains(member)) {
+            return false;
         }
-        return false;
+        g.getGroupMembersBySurt().add(member);
+        clearCache();
+        return true;
     }
 
     // ---- runtime removal of members (scripting console) ----
