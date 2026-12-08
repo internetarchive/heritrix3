@@ -5,6 +5,7 @@ import org.archive.bdb.BdbModule;
 import org.archive.crawler.framework.CrawlController;
 import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
+import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.fetcher.DefaultServerCache;
 import org.archive.modules.fetcher.FetchHTTP2;
 import org.archive.modules.index.BdbCaptureIndex;
@@ -95,12 +96,16 @@ class BrowserProcessorTest {
         assertEquals(200, crawlURI.getFetchStatus());
         browserProcessor.innerProcess(crawlURI);
 
-        var paths = new HashSet<String>();
+        var subrequestByPath = new HashMap<String,CrawlURI>();
         for (CrawlURI curi : subrequests) {
-            paths.add(curi.getUURI().getPath());
+            subrequestByPath.put(curi.getUURI().getPath(), curi);
         }
-        assertTrue(paths.containsAll(List.of("/framed", "/framed.jpg")),
-                "iframe document and its image should have been recorded: " + paths);
+        CrawlURI framed = subrequestByPath.get("/framed");
+        assertNotNull(framed, "iframe document should have been recorded");
+        assertEquals("iframe", framed.getViaContext().toString());
+        CrawlURI image = subrequestByPath.get("/framed.jpg");
+        assertNotNull(image, "image in the iframe should have been recorded");
+        assertEquals(LinkContext.EMBED_MISC, image.getViaContext());
     }
 
     @Test

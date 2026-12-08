@@ -44,7 +44,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  * A page is out of scope if the crawl scope wouldn't accept it as an ordinary link. Pages in
  * frames, iframes and object or embed elements are expected, so they aren't detected, and nor are
  * pages that are in scope or resources other than HTML. Embeds whose element isn't known, such as
- * those recorded by the browser processor, count as unexpected.
+ * documents a script in the browser requested, count as unexpected.
  * <p>
  * Detected pages are annotated "unexpectedPage" in the crawl log. If {@code skipExtraction} is
  * enabled (the default) the rest of the fetch chain is skipped for them, so neither the link
