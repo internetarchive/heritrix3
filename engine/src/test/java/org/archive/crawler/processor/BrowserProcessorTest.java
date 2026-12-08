@@ -89,6 +89,21 @@ class BrowserProcessorTest {
     }
 
     @Test
+    public void testFrame() throws IOException, InterruptedException {
+        CrawlURI crawlURI = newCrawlURI(baseUrl + "iframe");
+        fetcher.process(crawlURI);
+        assertEquals(200, crawlURI.getFetchStatus());
+        browserProcessor.innerProcess(crawlURI);
+
+        var paths = new HashSet<String>();
+        for (CrawlURI curi : subrequests) {
+            paths.add(curi.getUURI().getPath());
+        }
+        assertTrue(paths.containsAll(List.of("/framed", "/framed.jpg")),
+                "iframe document and its image should have been recorded: " + paths);
+    }
+
+    @Test
     public void testPaginationBehavior() throws IOException, InterruptedException {
         var defaultBehaviors = browserProcessor.getBehaviors();
         browserProcessor.setBehaviors(List.of(new PaginationBehavior()));
@@ -589,6 +604,8 @@ class BrowserProcessorTest {
                     body = "sample-download-file";
                     exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=heritrix-test.bin");
                 }
+                case "/iframe" -> body = "<iframe src=framed></iframe>";
+                case "/framed" -> body = "<img src=framed.jpg>";
                 case "/truncation" -> body = "<img src=large.bin>";
                 case "/large.bin" -> {
                     body = "x".repeat(100_000);

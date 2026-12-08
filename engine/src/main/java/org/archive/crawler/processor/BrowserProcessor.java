@@ -354,7 +354,7 @@ public class BrowserProcessor extends Processor {
 
             curi.getAnnotations().add("browser");
         } finally {
-            pageIdsByContext.remove(tab);
+            pageIdsByContext.values().removeIf(pageId::equals);
             pages.remove(pageId);
             try {
                 driver.browsingContext().close(tab);
@@ -451,6 +451,12 @@ public class BrowserProcessor extends Processor {
         driver.network().addIntercept(List.of(Network.InterceptPhase.beforeRequestSent), List.of(tab),
                 List.of(new Network.UrlPatternPattern("pattern", "http"),
                         new Network.UrlPatternPattern("pattern", "https")));
+    }
+
+    private void handleContextCreated(BrowsingContext.ContextCreated event) {
+        // frames belong to the page of the context they were created in
+        String pageId = event.parent() == null ? null : pageIdsByContext.get(event.parent());
+        if (pageId != null) pageIdsByContext.put(event.context(), pageId);
     }
 
     private void handleDownloadWillBegin(BrowsingContext.DownloadWillBegin event) {
@@ -1104,6 +1110,7 @@ public class BrowserProcessor extends Processor {
             try {
                 driver.session().subscribe(List.of("browsingContext.contextCreated",
                         "browsingContext.downloadWillBegin", "network.beforeRequestSent"), null);
+                driver.on(BrowsingContext.ContextCreated.class, event -> handleContextCreated(event));
                 driver.on(Network.BeforeRequestSent.class, event -> handleBeforeRequestSent(driver, event));
                 driver.on(BrowsingContext.DownloadWillBegin.class, event -> handleDownloadWillBegin(event));
                 probeProxy(driver);
