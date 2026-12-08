@@ -88,7 +88,8 @@ public class ExtractorWebManifestTest extends ContentExtractorTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{", "[]", "null", "\"not an object\""})
+    @ValueSource(strings = {"{", "[]", "null", "\"not an object\"",
+            "{\"start_url\":\"/bad\"} {}", "{\"start_url\":\"/bad\"} trailing text"})
     void leavesMalformedAndNonObjectJsonAvailableForFallback(String content) throws Exception {
         CrawlURI curi = manifest("https://example.org/app.webmanifest", "application/manifest+json", content);
         extractor.process(curi);

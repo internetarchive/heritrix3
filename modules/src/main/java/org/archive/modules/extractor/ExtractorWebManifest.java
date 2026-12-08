@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.archive.modules.CrawlURI;
@@ -32,7 +33,8 @@ import org.archive.url.URIException;
 public class ExtractorWebManifest extends ContentExtractor {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = Logger.getLogger(ExtractorWebManifest.class.getName());
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     @Override
     protected boolean shouldExtract(CrawlURI curi) {
