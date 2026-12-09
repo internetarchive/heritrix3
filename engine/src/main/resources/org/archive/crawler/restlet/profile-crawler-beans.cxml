@@ -484,9 +484,12 @@ http://example.example/example
       classKey, whose format depends on the configured queueAssignmentPolicy
       (see below). The default is SurtAuthorityQueueAssignmentPolicy, which
       produces SURT-form authority classKeys such as "eu,europa,commission,".
-      Therefore, with the default policy, use groupMembersBySurt with a
-      SURT-authority prefix. The groupMembersByHost and groupMembersByRegex
-      forms match plain hostnames and are only appropriate when a host-based
+      Therefore, with the default policy, use groupMembersBySurt, written in
+      SURT syntax (e.g. "(com,example," for example.com and its sub-domains,
+      "http://(com,example,www,)" for that exact host only); it is matched on
+      the SURT form of the host, so it also works with host-based policies.
+      The groupMembersByHost and groupMembersByRegex forms match plain
+      hostnames and are only appropriate when a host-based
       queueAssignmentPolicy (e.g. HostnameQueueAssignmentPolicy) is used.
 
       A fourth form, groupMembersByDecideRule, lets any DecideRule decide
