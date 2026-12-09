@@ -283,6 +283,7 @@ http://example.example/example
     unexpectedPageDetector(UnexpectedPageDetector)
     extractorRobotsTxt(ExtractorRobotsTxt)
     extractorSitemap(ExtractorSitemap)
+    extractorWebManifest(ExtractorWebManifest)
     extractorDash(ExtractorDASH) {
         // maxUrlsPerManifest = 6000
     }
@@ -346,6 +347,8 @@ http://example.example/example
                 ref('extractorRobotsTxt'),
                 // ...extract links from sitemaps...
                 ref('extractorSitemap'),
+                // ...extract app pages and images from web app manifests...
+                ref('extractorWebManifest'),
                 // ...extract media segments from MPEG-DASH manifests...
                 ref('extractorDash'),
                 // ...extract outlinks from SVG content...

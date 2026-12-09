@@ -302,6 +302,8 @@ http://example.example/example
  </bean>
  <bean id="extractorSitemap" class="org.archive.modules.extractor.ExtractorSitemap">
  </bean>
+ <bean id="extractorWebManifest" class="org.archive.modules.extractor.ExtractorWebManifest">
+ </bean>
  
  <bean id="extractorDash" class="org.archive.modules.extractor.ExtractorDASH">
   <!-- <property name="maxUrlsPerManifest" value="6000" /> -->
@@ -390,6 +392,8 @@ http://example.example/example
     <ref bean="extractorRobotsTxt"/>
     <!-- ...extract links from sitemaps... -->
     <ref bean="extractorSitemap"/>
+    <!-- ...extract app pages and images from web app manifests... -->
+    <ref bean="extractorWebManifest"/>
     <!-- ...extract media segments from MPEG-DASH manifests... -->
     <ref bean="extractorDash"/>
     <!-- ...extract outlinks from SVG content... -->
