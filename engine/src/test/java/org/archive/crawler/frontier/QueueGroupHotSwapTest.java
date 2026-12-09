@@ -244,28 +244,6 @@ public class QueueGroupHotSwapTest {
         assertNull(mgr.groupFor("a.example.net"));
     }
 
-    @Test
-    public void testQueueGroupReportShowsConfiguredMembersAfterHotSwap() {
-        assertTrue(mgr.addMemberByHost("g1", "new.example.com"));
-        assertTrue(mgr.addMemberByRegex("g1", ".*\\.example\\.org"));
-        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
-
-        String report = queueGroupReport();
-
-        assertTrue(report.contains("configured members by host (1):\n"
-                + "     - new.example.com"));
-        assertTrue(report.contains("configured members by regex (1):\n"
-                + "     - .*\\.example\\.org"));
-        assertTrue(report.contains("configured members by surt (3):"));
-        assertTrue(report.contains("     - eu,europa,op,"));
-
-        assertTrue(mgr.addExclusionBySurt("g1", "(eu,europa,op,"));
-
-        report = queueGroupReport();
-        assertTrue(report.contains("excluded by surt (1):\n"
-                + "     - (eu,europa,op,"));
-    }
-
     private String queueGroupReport() {
         StringWriter stringWriter = new StringWriter();
         PrintWriter writer = new PrintWriter(stringWriter);

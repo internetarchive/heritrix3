@@ -1647,9 +1647,6 @@ implements Closeable,
             writer.print("   cooldown remaining (ms): ");
             writer.print(cooldownRemaining);
             writer.print("\n");
-            appendMemberList(writer, "host", group.getGroupMembersByHost());
-            appendMemberList(writer, "regex", group.getGroupMembersByRegex());
-            appendMemberList(writer, "surt", group.getGroupMembersBySurt());
             appendExclusionList(writer, "host", group.getExcludeByHost());
             appendExclusionList(writer, "regex", group.getExcludeByRegex());
             appendExclusionList(writer, "surt", group.getExcludeBySurt());
@@ -1664,22 +1661,6 @@ implements Closeable,
         }
     }
 
-    private void appendMemberList(PrintWriter writer, String label,
-            Collection<?> members) {
-        Collection<?> configuredMembers = members != null
-                ? members : Collections.emptyList();
-        writer.print("   configured members by ");
-        writer.print(label);
-        writer.print(" (");
-        writer.print(configuredMembers.size());
-        writer.print("):\n");
-        for (Object member : configuredMembers) {
-            writer.print("     - ");
-            writer.print(member instanceof Pattern
-                    ? ((Pattern) member).pattern() : member);
-            writer.print("\n");
-        }
-    }
 
     /** Lists a group's exclusions; nothing is printed when there are none. */
     private void appendExclusionList(PrintWriter writer, String label,
