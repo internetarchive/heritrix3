@@ -63,8 +63,9 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ~/.m2/repository
-        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+        key: ${{ runner.os }}-browser-maven-${{ hashFiles('**/pom.xml') }}
         restore-keys: |
+          ${{ runner.os }}-browser-maven-
           ${{ runner.os }}-maven-
     - name: Show browser version
       run: ${{ matrix.executable }} --version
