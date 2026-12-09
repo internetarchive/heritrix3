@@ -218,6 +218,34 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
+    public void decideRuleGroupThenExclusionThenLift() throws Exception {
+        QueueGroup ruleGroup = new QueueGroup("regle");
+        ruleGroup.setGroupMembersByDecideRule(rule("https?://.*\\.example\\.net/.*"));
+        mgr.addGroup(ruleGroup);
+        CrawlURI a = curi("https://a.example.net/x", "a.example.net#443");
+        CrawlURI b = curi("https://b.example.net/x", "b.example.net#443");
+        assertSame(ruleGroup, mgr.groupFor(a));
+        assertSame(ruleGroup, mgr.groupFor(b));
+        assertEquals(Arrays.asList("a.example.net#443", "b.example.net#443"),
+                ruleGroup.memberKeys());
+
+        assertTrue(mgr.addExclusionByHost("regle", "a.example.net"));
+
+        assertNull(mgr.groupFor(a));
+        assertSame(ruleGroup, mgr.groupFor(b));
+        assertEquals(Arrays.asList("b.example.net#443"), ruleGroup.memberKeys());
+        assertEquals(Arrays.asList("a.example.net"), ruleGroup.getExcludeByHost());
+
+        assertTrue(mgr.removeExclusionByHost("regle", "a.example.net"));
+
+        // the rule cannot be evaluated on the key alone
+        assertNull(mgr.groupFor("a.example.net#443"));
+        // resolved again with the CrawlURI
+        assertSame(ruleGroup, mgr.groupFor(a));
+        assertSame(ruleGroup, mgr.groupFor("a.example.net#443"));
+    }
+
+    @Test
     public void addingAnExclusionKeepsRuleAttachedQueuesOfOtherGroups()
             throws Exception {
         QueueGroup ruleGroup = new QueueGroup("regle");

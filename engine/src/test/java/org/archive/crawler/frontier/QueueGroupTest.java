@@ -47,7 +47,7 @@ public class QueueGroupTest {
                 "european-union.europa.eu",           // exact host
                 "commission.europa.eu"));             // exact host
         g.setGroupMembersByRegex(Arrays.asList(Pattern.compile(".*\\.ec\\.europa\\.eu")));  // regex on host part
-        g.setGroupMembersBySurt(Arrays.asList("eu,europa,"));      // surt prefix (authority form, no scheme)
+        g.setGroupMembersBySurt(Arrays.asList("eu,europa,"));      // SURT (prefix of the host, no scheme)
         return g;
     }
 
@@ -55,7 +55,11 @@ public class QueueGroupTest {
 
     @Test
     public void testExactHostMatch() {
-        QueueGroup g = europa();
+        // host matchers only: the SURT of europa() would also select every
+        // europa.eu host, which is not what this test checks
+        QueueGroup g = new QueueGroup("hosts_only");
+        g.setGroupMembersByHost(Arrays.asList(
+                "european-union.europa.eu", "commission.europa.eu"));
         assertTrue(g.matches("european-union.europa.eu"));
         assertTrue(g.matches("commission.europa.eu"));
         // hostname-policy suffixes
@@ -86,6 +90,71 @@ public class QueueGroupTest {
         assertFalse(g.matches("eu,other,"));
         // a scheme-prefixed SURT is never a real classKey and must not match
         assertFalse(g.matches("http://(eu,europa,commission,"));
+    }
+
+    @Test
+    public void testSurtMemberTakesRealSurtSyntax() {
+        QueueGroup g = new QueueGroup("surt");
+        g.setGroupMembersBySurt(Arrays.asList("(org,europe,france,"));
+
+        // plain-host classKeys (URIAuthorityBasedQueueAssignmentPolicy)
+        assertTrue(g.matches("france.europe.org"));
+        assertTrue(g.matches("france.europe.org#443"));
+        assertTrue(g.matches("france.europe.org+2"));
+        assertTrue(g.matches("api.france.europe.org#443"));
+        assertTrue(g.matches("France.Europe.ORG#443"));
+        // SURT classKeys (SurtAuthorityQueueAssignmentPolicy)
+        assertTrue(g.matches("org,europe,france,"));
+        assertTrue(g.matches("org,europe,france,#8080"));
+        assertTrue(g.matches("org,europe,france,api,"));
+        // other hosts
+        assertFalse(g.matches("spain.europe.org#443"));
+        assertFalse(g.matches("francex.europe.org#443"));
+        assertFalse(g.matches("org,europe,francex,"));
+    }
+
+    @Test
+    public void testSurtMemberFormsAndExactHost() {
+        for (String surt : new String[] {"org,europe,france,", "(org,europe,france,",
+                "http://(org,europe,france,", "https://(org,europe,france,"}) {
+            QueueGroup g = new QueueGroup("g");
+            g.setGroupMembersBySurt(Arrays.asList(surt));
+            assertTrue(g.matches("france.europe.org#443"), surt);
+            assertTrue(g.matches("api.france.europe.org"), surt);
+            assertFalse(g.matches("spain.europe.org#443"), surt);
+        }
+        // closing parenthesis: that exact host only
+        QueueGroup exact = new QueueGroup("exact");
+        exact.setGroupMembersBySurt(Arrays.asList("http://(org,europe,france,)"));
+        assertTrue(exact.matches("france.europe.org"));
+        assertTrue(exact.matches("france.europe.org#443"));
+        assertTrue(exact.matches("org,europe,france,#443"));
+        assertFalse(exact.matches("api.france.europe.org#443"));
+        assertFalse(exact.matches("org,europe,france,api,"));
+    }
+
+    @Test
+    public void testSurtMemberOnAnIpAddress() {
+        QueueGroup g = new QueueGroup("ip");
+        g.setGroupMembersBySurt(Arrays.asList("http://(10.1.2.3,)"));
+        assertTrue(g.matches("10.1.2.3#8080"));
+        assertFalse(g.matches("10.1.2.4"));
+    }
+
+    @Test
+    public void testManagerAddMemberBySurtRefusesAnEmptySurt() {
+        QueueGroupManager mgr = new QueueGroupManager();
+        QueueGroup g = new QueueGroup("g1");
+        mgr.setGroups(Arrays.asList(g));
+        assertFalse(mgr.addMemberBySurt("g1", "()"));
+        assertFalse(mgr.addMemberBySurt("g1", "http://("));
+        assertFalse(mgr.addMemberBySurt("g1", ""));
+        assertFalse(mgr.addMemberBySurt("g1", null));
+        assertTrue(g.getGroupMembersBySurt().isEmpty());
+        assertTrue(mgr.addMemberBySurt("g1", "(org,europe,france,"));
+        assertSame(g, mgr.groupFor("france.europe.org#443"));
+        assertTrue(mgr.removeMemberBySurt("g1", "(org,europe,france,"));
+        assertNull(mgr.groupFor("france.europe.org#443"));
     }
 
     @Test

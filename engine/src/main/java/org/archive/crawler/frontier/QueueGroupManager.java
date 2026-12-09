@@ -333,15 +333,22 @@ public class QueueGroupManager implements Serializable {
     }
 
     /**
-     * Add a SURT-prefix matcher to the named group, at runtime. A matcher
-     * already present in the group is not added a second time.
+     * Add a SURT matcher to the named group, at runtime. The value uses SURT
+     * syntax, like the SURT exclusions: {@code (org,europe,france,} selects
+     * {@code france.europe.org} and its sub-domains, {@code
+     * http://(org,europe,france,)} only that exact host. Both plain-host
+     * classKeys ({@code france.europe.org#443}) and SURT classKeys ({@code
+     * org,europe,france,#8080}) are matched. A matcher already present in the
+     * group is not added a second time.
      *
-     * @return true if the matcher was added; false if the group does not exist
-     *         or the matcher was already a member of it
+     * @return true if the matcher was added; false if the group does not
+     *         exist, the value is null or empty once the scheme and the
+     *         parentheses are removed, or the matcher was already a member
      */
     public synchronized boolean addMemberBySurt(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
-        if (g == null || g.getGroupMembersBySurt().contains(member)) {
+        if (g == null || QueueGroup.normalizeSurt(member) == null
+                || g.getGroupMembersBySurt().contains(member)) {
             return false;
         }
         g.getGroupMembersBySurt().add(member);
@@ -384,7 +391,8 @@ public class QueueGroupManager implements Serializable {
     }
 
     /**
-     * Remove a SURT-prefix matcher from the named group, at runtime.
+     * Remove a SURT matcher from the named group, at runtime. The text must
+     * be identical to the one given to {@link #addMemberBySurt}.
      *
      * @return true if the matcher was present and removed
      */
@@ -524,7 +532,7 @@ public class QueueGroupManager implements Serializable {
         if (g == null || value == null || !g.getExcludeBySurt().remove(value)) {
             return false;
         }
-        evict(key -> g.matchesExclusionSurt(value, key));
+        evict(key -> g.matchesSurt(value, key));
         return true;
     }
 

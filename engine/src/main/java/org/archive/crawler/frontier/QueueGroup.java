@@ -68,8 +68,9 @@ import org.archive.modules.deciderules.DecideRule;
  *       exact host match;</li>
  *   <li><b>{@link #groupMembersByRegex}</b> (e.g. {@code .*\.europa\.eu}): full
  *       match on the host part of the classKey;</li>
- *   <li><b>{@link #groupMembersBySurt}</b> (e.g. {@code eu,europa,}):
- *       classKey starts with the given SURT prefix.</li>
+ *   <li><b>{@link #groupMembersBySurt}</b> (SURT syntax, e.g. {@code
+ *       (eu,europa,} or {@code http://(eu,europa,commission,)}): see
+ *       {@link #matchesSurt}.</li>
  *   <li><b>{@link #groupMembersByDecideRule}</b>: an arbitrary
  *       {@link DecideRule} evaluated against the real {@link CrawlURI} when
  *       one is available (see
@@ -84,7 +85,7 @@ import org.archive.modules.deciderules.DecideRule;
  * {@link #excludeByRegex}, {@link #excludeBySurt}) <i>veto</i> a queue. Host
  * and regex use the same matching rules as the member lists; the SURT
  * exclusion is written in real SURT syntax (e.g. {@code (org,europe,france,}),
- * see {@link #matchesExclusionSurt}. A classKey that matches any
+ * see {@link #matchesSurt}. A classKey that matches any
  * exclusion is never a member of the group, whatever the member matchers (and
  * the DecideRule) say. Exclusions are evaluated first. Like the member
  * matchers, they only see the classKey: they exclude whole queues (hosts),
@@ -110,7 +111,10 @@ public class QueueGroup implements Serializable {
     protected List<Pattern> groupMembersByRegex =
             new CopyOnWriteArrayList<Pattern>();
 
-    /** SURT-prefix member matchers, matched against the classKey. */
+    /**
+     * SURT member matchers in SURT syntax, matched against the SURT form of
+     * the host of the classKey.
+     */
     protected List<String> groupMembersBySurt =
             new CopyOnWriteArrayList<String>();
 
@@ -387,19 +391,12 @@ public class QueueGroup implements Serializable {
     }
 
     /**
-     * @return true if the given SURT prefix is a prefix of the classKey.
-     */
-    protected boolean matchesSurt(String value, String classKey) {
-        if (value == null || value.isEmpty() || classKey == null) {
-            return false;
-        }
-        return classKey.startsWith(value);
-    }
-
-    /**
      * Converts the host part of a classKey to its SURT form: labels reversed,
      * comma separated, with a trailing comma ({@code france.europe.org#443}
-     * gives {@code org,europe,france,}). IP addresses are kept as is.
+     * gives {@code org,europe,france,}). IP addresses are kept as is. A
+     * classKey that is already in SURT form (queue assignment policy
+     * {@code SurtAuthorityQueueAssignmentPolicy}, e.g. {@code
+     * org,europe,france,#8080}) is only normalized.
      */
     static String surtOfClassKey(String classKey) {
         String host = hostPart(classKey);
@@ -407,6 +404,9 @@ public class QueueGroup implements Serializable {
             return null;
         }
         host = host.toLowerCase(java.util.Locale.ROOT);
+        if (host.indexOf(',') >= 0) {
+            return host.endsWith(",") ? host : host + ",";
+        }
         if (host.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
             return host + ",";
         }
@@ -443,16 +443,19 @@ public class QueueGroup implements Serializable {
     }
 
     /**
-     * SURT matching of an exclusion. {@code value} is written in SURT syntax
-     * ({@code (org,europe,france,}, {@code http://(org,europe,france,)} or
-     * {@code org,europe,}); it is compared with the SURT form of the host of
-     * the classKey. Without closing parenthesis the value is a prefix, so it
-     * covers the host and its sub-domains ({@code (org,europe,} reaches
-     * {@code europe.org} and {@code france.europe.org}); a closing
+     * SURT matching, shared by {@link #groupMembersBySurt} and {@link
+     * #excludeBySurt}. {@code value} is written in SURT syntax ({@code
+     * (org,europe,france,}, {@code http://(org,europe,france,)} or {@code
+     * org,europe,}); it is compared with the SURT form of the host of the
+     * classKey, whether the classKey is a plain host ({@code
+     * france.europe.org#443}) or already a SURT ({@code
+     * org,europe,france,#8080}). Without closing parenthesis the value is a
+     * prefix, so it covers the host and its sub-domains ({@code (org,europe,}
+     * reaches {@code europe.org} and {@code france.europe.org}); a closing
      * parenthesis ({@code (org,europe,france,)}) restricts it to that exact
      * host. The scheme is ignored: queues are not scheme specific.
      */
-    protected boolean matchesExclusionSurt(String value, String classKey) {
+    protected boolean matchesSurt(String value, String classKey) {
         String wanted = normalizeSurt(value);
         String actual = surtOfClassKey(classKey);
         if (wanted == null || actual == null) {
@@ -542,7 +545,7 @@ public class QueueGroup implements Serializable {
         }
         if (excludeBySurt != null) {
             for (String value : excludeBySurt) {
-                if (matchesExclusionSurt(value, classKey)) {
+                if (matchesSurt(value, classKey)) {
                     return true;
                 }
             }
