@@ -5,6 +5,7 @@ import org.archive.bdb.BdbModule;
 import org.archive.crawler.framework.CrawlController;
 import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
+import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.fetcher.DefaultServerCache;
 import org.archive.modules.fetcher.FetchHTTP2;
 import org.archive.modules.index.BdbCaptureIndex;
@@ -86,6 +87,25 @@ class BrowserProcessorTest {
         assertTrue(postRequest.endsWith("\r\n\r\n" + JSON_POST_BODY), postRequest);
         assertEquals(expectedUserAgent, postJson.getHttpResponseHeader("Reflected-User-Agent"));
         assertNotNull(postJson.getContentDigest());
+    }
+
+    @Test
+    public void testFrame() throws IOException, InterruptedException {
+        CrawlURI crawlURI = newCrawlURI(baseUrl + "iframe");
+        fetcher.process(crawlURI);
+        assertEquals(200, crawlURI.getFetchStatus());
+        browserProcessor.innerProcess(crawlURI);
+
+        var subrequestByPath = new HashMap<String,CrawlURI>();
+        for (CrawlURI curi : subrequests) {
+            subrequestByPath.put(curi.getUURI().getPath(), curi);
+        }
+        CrawlURI framed = subrequestByPath.get("/framed");
+        assertNotNull(framed, "iframe document should have been recorded");
+        assertEquals("iframe", framed.getViaContext().toString());
+        CrawlURI image = subrequestByPath.get("/framed.jpg");
+        assertNotNull(image, "image in the iframe should have been recorded");
+        assertEquals(LinkContext.EMBED_MISC, image.getViaContext());
     }
 
     @Test
@@ -589,6 +609,8 @@ class BrowserProcessorTest {
                     body = "sample-download-file";
                     exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=heritrix-test.bin");
                 }
+                case "/iframe" -> body = "<iframe src=framed></iframe>";
+                case "/framed" -> body = "<img src=framed.jpg>";
                 case "/truncation" -> body = "<img src=large.bin>";
                 case "/large.bin" -> {
                     body = "x".repeat(100_000);

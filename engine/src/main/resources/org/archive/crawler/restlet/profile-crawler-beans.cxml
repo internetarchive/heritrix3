@@ -146,8 +146,6 @@ http://example.example/example
     <bean class="org.archive.modules.deciderules.TransclusionDecideRule">
      <!-- <property name="maxTransHops" value="2" /> -->
      <!-- <property name="maxSpeculativeHops" value="1" /> -->
-     <!-- ...except embeds of speculatively discovered pages that aren't in scope themselves -->
-     <property name="speculativePageScope" ref="scope" />
     </bean>
     <!-- ...but REJECT those from a configurable (initially empty) set of REJECT SURTs... -->
     <bean class="org.archive.modules.deciderules.surt.SurtPrefixedDecideRule">
@@ -298,6 +296,8 @@ http://example.example/example
  </bean> -->
  <bean id="extractorHttp" class="org.archive.modules.extractor.ExtractorHTTP">
  </bean>
+ <bean id="unexpectedPageDetector" class="org.archive.modules.processor.UnexpectedPageDetector">
+ </bean>
  <bean id="extractorRobotsTxt" class="org.archive.modules.extractor.ExtractorRobotsTxt">
  </bean>
  <bean id="extractorSitemap" class="org.archive.modules.extractor.ExtractorSitemap">
@@ -384,6 +384,8 @@ http://example.example/example
     <!-- <ref bean="soft404Detector"/> -->
     <!-- ...extract outlinks from HTTP headers... -->
     <ref bean="extractorHttp"/>
+    <!-- ...annotate out-of-scope pages found where a page wasn't expected (optionally skipping extraction for them)... -->
+    <ref bean="unexpectedPageDetector"/>
     <!-- ...extract sitemap urls from robots.txt... -->
     <ref bean="extractorRobotsTxt"/>
     <!-- ...extract links from sitemaps... -->

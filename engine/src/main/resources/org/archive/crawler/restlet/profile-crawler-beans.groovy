@@ -29,6 +29,7 @@ import org.archive.modules.index.BdbCaptureIndex
 import org.archive.modules.net.BdbServerCache
 import org.archive.modules.processor.BotBlockDetector
 import org.archive.modules.processor.Soft404Detector
+import org.archive.modules.processor.UnexpectedPageDetector
 import org.archive.modules.seeds.TextSeedModule
 import org.archive.modules.writer.WARCWriterChainProcessor
 import org.springframework.beans.factory.config.PropertyOverrideConfigurer
@@ -150,12 +151,10 @@ http://example.example/example
                         // maxHops: 20,
                 ),
                 // ...but ACCEPT those more than a configured link-hop-count from start...
-                bean(TransclusionDecideRule) {
-                    // maxTransHops = 2
-                    // maxSpeculativeHops = 1
-                    // ...except embeds of speculatively discovered pages that aren't in scope themselves
-                    speculativePageScope = ref('scope')
-                },
+                new TransclusionDecideRule(
+                        // maxTransHops: 2,
+                        // maxSpeculativeHops: 1,
+                ),
                 // ...but REJECT those from a configurable (initially empty) set of REJECT SURTs...
                 new SurtPrefixedDecideRule(
                         decision: 'REJECT',
@@ -281,6 +280,7 @@ http://example.example/example
     //     skipExtraction = false
     // }
     extractorHttp(ExtractorHTTP)
+    unexpectedPageDetector(UnexpectedPageDetector)
     extractorRobotsTxt(ExtractorRobotsTxt)
     extractorSitemap(ExtractorSitemap)
     extractorDash(ExtractorDASH) {
@@ -340,6 +340,8 @@ http://example.example/example
                 // ref('soft404Detector'),
                 // ...extract outlinks from HTTP headers...
                 ref('extractorHttp'),
+                // ...annotate out-of-scope pages found where a page wasn't expected (optionally skipping extraction for them)...
+                ref('unexpectedPageDetector'),
                 // ...extract sitemap urls from robots.txt...
                 ref('extractorRobotsTxt'),
                 // ...extract links from sitemaps...

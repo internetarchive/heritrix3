@@ -953,7 +953,13 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
                 // assume it's okay to extract
             }
         }
+        return isHtml(uri);
+    }
 
+    /**
+     * Whether the content is HTML, going by its content type or else by how it starts.
+     */
+    public static boolean isHtml(CrawlURI uri) {
         if (uri.hasContentType("text/html")
                 || uri.hasContentType("application/xhtml+xml")
                 || uri.hasContentType("text/vnd.wap.wml")
@@ -963,11 +969,7 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
         }
 
         String contentPrefixLC = uri.getRecorder().getContentReplayPrefixString(1000).toLowerCase();
-        if (contentPrefixLC.contains("<html") || contentPrefixLC.contains("<!doctype html")) {
-            return true;
-        }
-
-        return false;
+        return contentPrefixLC.contains("<html") || contentPrefixLC.contains("<!doctype html");
     }
 
     public boolean innerExtract(CrawlURI curi) {
