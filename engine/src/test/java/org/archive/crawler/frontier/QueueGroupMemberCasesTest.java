@@ -29,16 +29,14 @@ import java.util.regex.Pattern;
 
 import org.archive.crawler.frontier.QueueGroupHotSwapTest.StubQueue;
 import org.archive.crawler.frontier.QueueGroupHotSwapTest.TestFrontier;
-import org.archive.modules.CrawlURI;
-import org.archive.modules.deciderules.MatchesRegexDecideRule;
-import org.archive.net.UURIFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Concrete cases where {@code removeMemberBy*} does not have the effect an
- * operator may expect (see {@code analyse/ANALYSE_RETOURS_SUPPRESSION_MEMBRES.md},
- * section "Cas concrets").
+ * Concrete cases around the membership of a queue group (duplicate matchers,
+ * parked queues, non-positive concurrency limit, removed group,
+ * {@code forgetMember}); see {@code analyse/ANALYSE_RETOURS_SUPPRESSION_MEMBRES.md},
+ * section "Cas concrets".
  *
  * <p>These are characterization tests: each one pins the behaviour of the
  * current code so the case is reproducible. When a test asserts a behaviour
@@ -49,7 +47,7 @@ import org.junit.jupiter.api.Test;
  * {@code www.oreadiffusion.fr}; the discovered queue key is
  * {@code www.oreadiffusion.fr#443}.</p>
  */
-public class QueueGroupRemoveMemberCasesTest {
+public class QueueGroupMemberCasesTest {
 
     private static final String HOST = "www.oreadiffusion.fr";
     private static final String KEY = "www.oreadiffusion.fr#443";
@@ -70,118 +68,18 @@ public class QueueGroupRemoveMemberCasesTest {
         frontier.setQueueGroupManager(mgr);
     }
 
-    private static CrawlURI curi(String uri, String classKey) throws Exception {
-        CrawlURI c = new CrawlURI(UURIFactory.getInstance(uri));
-        c.setClassKey(classKey);
-        return c;
-    }
-
-    private static MatchesRegexDecideRule rule(String regex) {
-        MatchesRegexDecideRule r = new MatchesRegexDecideRule();
-        r.setRegex(Pattern.compile(regex));
-        return r;
-    }
-
     // ------------------------------------------------------------------
-    // A. the method returns false: nothing is removed
+    // B. duplicate matchers
     // ------------------------------------------------------------------
 
     @Test
-    public void case1_removeByHostWithQueueNameInsteadOfConfiguredHost() {
-        assertSame(group, mgr.groupFor(KEY));
-
-        // the argument is the queue key, not the configured criterion
-        assertFalse(mgr.removeMemberByHost("groupe1", KEY));
-
-        assertSame(group, mgr.groupFor(KEY));
-        assertTrue(group.memberKeys().contains(KEY));
-        // whereas the configured criterion is accepted
-        assertTrue(mgr.removeMemberByHost("groupe1", HOST));
-        assertNull(mgr.groupFor(KEY));
-    }
-
-    @Test
-    public void case2_removeBySurtRequiresTheExactConfiguredPrefix() {
-        assertTrue(mgr.addMemberBySurt("groupe1", "fr,oreadiffusion,"));
-        assertSame(group, mgr.groupFor("fr,oreadiffusion,www,"));
-
-        // longer prefix (the queue key): comparison is exact, not prefix-based
-        assertFalse(mgr.removeMemberBySurt("groupe1", "fr,oreadiffusion,www,"));
-        // shorter prefix: same
-        assertFalse(mgr.removeMemberBySurt("groupe1", "fr,oreadiffusion"));
-
-        assertSame(group, mgr.groupFor("fr,oreadiffusion,www,"));
-        assertTrue(mgr.removeMemberBySurt("groupe1", "fr,oreadiffusion,"));
-    }
-
-    @Test
-    public void case3_removeByRegexComparesThePatternTextNotItsMeaning() {
-        assertTrue(mgr.addMemberByRegex("groupe1", "www\\.oreadiffusion\\.fr"));
-        assertTrue(group.getGroupMembersByRegex().size() == 1);
-
-        // same regex semantically matching, but not the same text
-        assertFalse(mgr.removeMemberByRegex("groupe1", "www.oreadiffusion.fr"));
-        assertFalse(mgr.removeMemberByRegex("groupe1", KEY));
-
-        assertTrue(group.getGroupMembersByRegex().size() == 1);
-        assertTrue(mgr.removeMemberByRegex("groupe1", "www\\.oreadiffusion\\.fr"));
-        assertTrue(group.getGroupMembersByRegex().isEmpty());
-    }
-
-    @Test
-    public void case4_groupNameIsCaseSensitive() {
-        assertSame(group, mgr.groupFor(KEY));
-
-        assertFalse(mgr.removeMemberByHost("Groupe1", HOST));
-        assertFalse(mgr.removeMemberByHost("groupe1 ", HOST));
-        assertFalse(mgr.removeMemberByHost(null, HOST));
-
-        assertSame(group, mgr.groupFor(KEY));
-    }
-
-    @Test
-    public void case5_hostComparisonIsExactAndCaseSensitive() {
-        assertSame(group, mgr.groupFor(KEY));
-
-        assertFalse(mgr.removeMemberByHost("groupe1", "WWW.Oreadiffusion.fr"));
-        assertFalse(mgr.removeMemberByHost("groupe1", HOST + " "));
-        assertFalse(mgr.removeMemberByHost("groupe1", null));
-
-        assertEquals(Arrays.asList(HOST), group.getGroupMembersByHost());
-        assertSame(group, mgr.groupFor(KEY));
-    }
-
-    // ------------------------------------------------------------------
-    // B. the method returns true but the queue stays in the group
-    // ------------------------------------------------------------------
-
-    @Test
-    public void case6_overlappingMatchersKeepTheQueueInTheGroup() {
-        assertTrue(mgr.addMemberByRegex("groupe1", ".*\\.fr"));
-        assertSame(group, mgr.groupFor(KEY));
-
-        assertTrue(mgr.removeMemberByHost("groupe1", HOST));
-
-        // true was returned, but the regex still selects the queue
-        assertSame(group, mgr.groupFor(KEY));
-        assertTrue(group.memberKeys().contains(KEY));
-    }
-
-    @Test
-    public void case7_duplicateMatcherIsRejectedSoOneRemovalIsEnough() {
+    public void case7_duplicateMatcherIsRejected() {
         assertTrue(mgr.addMemberByHost("groupe1", "x.fr"));
         // second addition is refused: no duplicate in the list
         assertFalse(mgr.addMemberByHost("groupe1", "x.fr"));
         assertEquals(1, group.getGroupMembersByHost().stream()
                 .filter("x.fr"::equals).count());
         assertSame(group, mgr.groupFor("x.fr#443"));
-
-        assertTrue(mgr.removeMemberByHost("groupe1", "x.fr"));
-
-        // a single removal is enough: the queue leaves the group
-        assertNull(mgr.groupFor("x.fr#443"));
-        // second call: nothing left
-        assertFalse(mgr.removeMemberByHost("groupe1", "x.fr"));
     }
 
     @Test
@@ -208,60 +106,6 @@ public class QueueGroupRemoveMemberCasesTest {
         assertEquals(1, group.getGroupMembersByRegex().size());
     }
 
-    @Test
-    public void case8_aDecideRuleCannotBeTargetedByAnyRemoveMember() throws Exception {
-        QueueGroup ruleGroup = new QueueGroup("regle");
-        String regex = "https?://.*\\.example\\.net/.*";
-        ruleGroup.setGroupMembersByDecideRule(rule(regex));
-        mgr.addGroup(ruleGroup);
-        String key = "news.example.net#443";
-        assertSame(ruleGroup, mgr.groupFor(curi("https://news.example.net/a", key)));
-
-        // none of the three methods can name the rule
-        assertFalse(mgr.removeMemberByRegex("regle", regex));
-        assertFalse(mgr.removeMemberByHost("regle", "news.example.net"));
-        assertFalse(mgr.removeMemberBySurt("regle", "net,example,news,"));
-
-        assertSame(ruleGroup, mgr.groupFor(key));
-        assertTrue(ruleGroup.memberKeys().contains(key));
-    }
-
-    @Test
-    public void case9_removingAnyMatcherDropsRuleOnlyMembersOfEveryGroup()
-            throws Exception {
-        // groupe1 (host matcher) + two rule-only groups
-        QueueGroup ruleGroup = new QueueGroup("regle");
-        ruleGroup.setGroupMembersByDecideRule(
-                rule("https?://.*\\.example\\.net/.*"));
-        ruleGroup.setGroupMembersByHost(Arrays.asList("unused.example"));
-        QueueGroup otherRuleGroup = new QueueGroup("autre");
-        otherRuleGroup.setGroupMembersByDecideRule(
-                rule("https?://.*\\.example\\.org/.*"));
-        mgr.addGroup(ruleGroup);
-        mgr.addGroup(otherRuleGroup);
-
-        String key = "news.example.net#443";
-        String otherKey = "news.example.org#443";
-        assertSame(ruleGroup, mgr.groupFor(curi("https://news.example.net/a", key)));
-        assertSame(otherRuleGroup,
-                mgr.groupFor(curi("https://news.example.org/a", otherKey)));
-        assertTrue(ruleGroup.memberKeys().contains(key));
-
-        // an unrelated operator action on another matcher of "regle"
-        assertTrue(mgr.removeMemberByHost("regle", "unused.example"));
-
-        // the rule-selected queue of the SAME group left the rotation ...
-        assertFalse(ruleGroup.memberKeys().contains(key));
-        // ... and, by key alone, nobody resolves it any more
-        assertNull(mgr.groupFor(key));
-        // the cache invalidation also wiped the persisted association of
-        // the other, untouched, group
-        assertFalse(mgr.persistedMembership().containsKey(otherKey));
-        assertNull(mgr.groupFor(otherKey));
-        // (the queue is grouped again only when a URI is enqueued)
-        assertSame(ruleGroup, mgr.groupFor(curi("https://news.example.net/b", key)));
-    }
-
     // ------------------------------------------------------------------
     // C. the queue leaves the group but does not progress
     // ------------------------------------------------------------------
@@ -273,7 +117,7 @@ public class QueueGroupRemoveMemberCasesTest {
     }
 
     @Test
-    public void case10_parkedQueueWaitsForTheSlotHolderEvenAfterRemoval() {
+    public void case10_parkedQueueWaitsForTheSlotHolderEvenAfterExclusion() {
         mgr.addMemberByHost("groupe1", "a.fr");
         StubQueue holder = queue("a.fr#443");
         queue(KEY);
@@ -282,7 +126,7 @@ public class QueueGroupRemoveMemberCasesTest {
         holder.setAcquiredGroup(group);
         group.park(KEY);
 
-        assertTrue(mgr.removeMemberByHost("groupe1", HOST));
+        assertTrue(mgr.addExclusionByHost("groupe1", HOST));
 
         // the safety net does nothing while the slot is held
         frontier.wakeParkedGroupQueues(now);
@@ -303,7 +147,7 @@ public class QueueGroupRemoveMemberCasesTest {
         assertFalse(group.canProceed(now));
         group.park(KEY);
 
-        assertTrue(mgr.removeMemberByHost("groupe1", HOST));
+        assertTrue(mgr.addExclusionByHost("groupe1", HOST));
         frontier.wakeParkedGroupQueues(now);
 
         // still parked, never put back in circulation

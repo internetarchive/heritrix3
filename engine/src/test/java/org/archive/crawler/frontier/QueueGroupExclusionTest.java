@@ -254,7 +254,7 @@ public class QueueGroupExclusionTest {
         CrawlURI b = curi("https://b.example.net/x", "b.example.net#443");
         assertSame(ruleGroup, mgr.groupFor(b));
 
-        // unlike removeMemberBy*, this does not flush the whole cache
+        // only the excluded queues are evicted, not the whole cache
         mgr.addExclusionByHost("europe", "france.europe.org");
 
         assertSame(ruleGroup, mgr.groupFor("b.example.net#443"));
@@ -358,12 +358,11 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void exclusionDoesNotAffectMemberRemoval() {
+    public void exclusionDoesNotAffectMemberAddition() {
         mgr.addExclusionByHost("europe", "france.europe.org");
-        // removeMemberBy* keeps working and leaves the exclusion in place
+        // adding a member leaves the exclusion in place
         assertTrue(mgr.addMemberByHost("europe", "extra.org"));
-        assertTrue(mgr.removeMemberByHost("europe", "extra.org"));
-        assertNull(mgr.groupFor("extra.org#443"));
+        assertSame(group, mgr.groupFor("extra.org#443"));
         assertNull(mgr.groupFor("france.europe.org#443"));
         assertEquals(Arrays.asList("france.europe.org"), group.getExcludeByHost());
     }

@@ -164,16 +164,23 @@ Each `QueueGroup` supports the following properties:
 | `groupMinDelayMs`      | long (ms)      | `0`     | Minimal shared delay between two fetches of the group.                  |
 | `groupMembersByHost`   | List<String>   | empty   | Exact host match (host-based policies only).                            |
 | `groupMembersByRegex`  | List<Pattern>  | empty   | Full regex match against the host part of the classKey.                 |
-| `groupMembersBySurt`   | List<String>   | empty   | classKey starts with the given SURT-authority prefix (default policy).  |
+| `groupMembersBySurt`   | List<String>   | empty   | SURT syntax, e.g. `(eu,europa,`; matched on the SURT form of the host, whatever the policy. |
 | `groupMembersByDecideRule` | DecideRule | none    | A `DecideRule` evaluated against the real `CrawlURI`; `ACCEPT` means member (policy-independent). |
 
 A queue belongs to
 the group if it matches **any** member declaration.
 
-### Example 1 — By SURT prefix (default policy)
+### Example 1 — By SURT (default policy)
 
-Recommended with the default `SurtAuthorityQueueAssignmentPolicy`. A member
-matches when the `classKey` **starts with** the given SURT-authority prefix.
+Recommended with the default `SurtAuthorityQueueAssignmentPolicy`. The value
+is written in real SURT syntax and compared with the SURT form of the host of
+the `classKey`. This works with SURT classKeys (`eu,europa,commission,`)
+as well as with plain-host classKeys (`commission.europa.eu#443`). Without a
+closing parenthesis the value is a **prefix**: it covers the host and its
+sub-domains. A closing parenthesis, as in `http://(eu,europa,commission,)`,
+restricts it to that exact host. The scheme and the opening parenthesis are
+optional and the case is ignored. A path or a port inside the value matches
+nothing.
 
 The prefix `eu,europa,` groups all `*.europa.eu` queues
 (`commission.europa.eu` -> `eu,europa,commission,`,
@@ -438,7 +445,7 @@ than grouping queues of differing precedence together.
 
 | Matcher                | Matches against         | Use when the queueAssignmentPolicy is ...                |
 |------------------------|-------------------------|----------------------------------------------------------|
-| `groupMembersBySurt`   | whole `classKey` (prefix)| `SurtAuthorityQueueAssignmentPolicy` (default)          |
+| `groupMembersBySurt`   | SURT form of the host (prefix, or exact host with `)`)| any policy; natural with `SurtAuthorityQueueAssignmentPolicy` (default) |
 | `groupMembersByHost`   | host part (exact)       | host-based (e.g. `HostnameQueueAssignmentPolicy`)         |
 | `groupMembersByRegex`  | host part (full match)  | host-based (e.g. `HostnameQueueAssignmentPolicy`)         |
 | `groupMembersByDecideRule` | the real `CrawlURI`  | any policy (resolved at enqueue, cached per classKey)    |

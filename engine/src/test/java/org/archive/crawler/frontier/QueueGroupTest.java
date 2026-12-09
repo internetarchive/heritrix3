@@ -153,8 +153,6 @@ public class QueueGroupTest {
         assertTrue(g.getGroupMembersBySurt().isEmpty());
         assertTrue(mgr.addMemberBySurt("g1", "(org,europe,france,"));
         assertSame(g, mgr.groupFor("france.europe.org#443"));
-        assertTrue(mgr.removeMemberBySurt("g1", "(org,europe,france,"));
-        assertNull(mgr.groupFor("france.europe.org#443"));
     }
 
     @Test
@@ -511,49 +509,6 @@ public class QueueGroupTest {
 
         assertTrue(mgr.removeGroup("g1"));
         assertNull(mgr.groupFor("a.example.com"));
-    }
-
-    @Test
-    public void testManagerRemoveHostMember() {
-        QueueGroupManager mgr = new QueueGroupManager();
-        QueueGroup g = new QueueGroup("g1");
-        g.setGroupMembersByHost(Arrays.asList("a.example.com", "b.example.com"));
-        mgr.addGroup(g);
-        assertSame(g, mgr.groupFor("a.example.com"));
-        assertSame(g, mgr.groupFor("b.example.com"));
-        assertEquals(2, g.memberKeys().size());
-
-        assertTrue(mgr.removeMemberByHost("g1", "b.example.com"));
-        assertNull(mgr.groupFor("b.example.com"));
-        assertSame(g, mgr.groupFor("a.example.com"));
-        // left the rotation too
-        assertEquals(Arrays.asList("a.example.com"), g.memberKeys());
-
-        // unknown member / group
-        assertFalse(mgr.removeMemberByHost("g1", "b.example.com"));
-        assertFalse(mgr.removeMemberByHost("nope", "a.example.com"));
-        assertFalse(mgr.removeMemberByHost("g1", null));
-    }
-
-    @Test
-    public void testManagerRemoveRegexAndSurtMember() {
-        QueueGroupManager mgr = new QueueGroupManager();
-        QueueGroup g = new QueueGroup("g1");
-        mgr.addGroup(g);
-        assertTrue(mgr.addMemberByRegex("g1", ".*\\.example\\.com"));
-        assertTrue(mgr.addMemberBySurt("g1", "eu,europa,"));
-        assertSame(g, mgr.groupFor("www.example.com"));
-        assertSame(g, mgr.groupFor("eu,europa,commission"));
-
-        assertTrue(mgr.removeMemberByRegex("g1", ".*\\.example\\.com"));
-        assertFalse(mgr.removeMemberByRegex("g1", ".*\\.example\\.com"));
-        assertNull(mgr.groupFor("www.example.com"));
-        assertSame(g, mgr.groupFor("eu,europa,commission"));
-
-        assertTrue(mgr.removeMemberBySurt("g1", "eu,europa,"));
-        assertFalse(mgr.removeMemberBySurt("g1", "eu,europa,"));
-        assertNull(mgr.groupFor("eu,europa,commission"));
-        assertTrue(g.memberKeys().isEmpty());
     }
 
     @Test
