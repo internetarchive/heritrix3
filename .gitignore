@@ -11,6 +11,7 @@ docgen/target
 .project
 .settings
 /docs/_build
+.venv
 */.classpath
 */.project
 */.settings
