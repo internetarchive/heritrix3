@@ -1631,10 +1631,12 @@ implements Closeable,
             writer.print("\n");
             List<String> discovered = group.memberKeys();
             long pendingItems = 0;
-            for (String queueKey : discovered) {
-                WorkQueue memberQueue = allQueues.get(queueKey);
+            long[] queueItems = new long[discovered.size()];
+            for (int j = 0; j < queueItems.length; j++) {
+                WorkQueue memberQueue = allQueues.get(discovered.get(j));
                 if (memberQueue != null) {
-                    pendingItems += memberQueue.getCount();
+                    queueItems[j] = memberQueue.getCount();
+                    pendingItems += queueItems[j];
                 }
             }
             writer.print("   ");
@@ -1653,10 +1655,12 @@ implements Closeable,
             writer.print("   discovered queues (");
             writer.print(discovered.size());
             writer.print("):\n");
-            for (String queueKey : discovered) {
+            for (int j = 0; j < queueItems.length; j++) {
                 writer.print("     - ");
-                writer.print(queueKey);
-                writer.print("\n");
+                writer.print(discovered.get(j));
+                writer.print(" (");
+                writer.print(queueItems[j]);
+                writer.print(" items)\n");
             }
         }
     }

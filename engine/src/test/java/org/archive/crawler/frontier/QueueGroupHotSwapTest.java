@@ -253,6 +253,37 @@ public class QueueGroupHotSwapTest {
     }
 
     @Test
+    public void testQueueGroupReportShowsItemCountOfEachDiscoveredQueue()
+            throws Exception {
+        org.archive.util.ObjectIdentityMemCache<WorkQueue> cache =
+                new org.archive.util.ObjectIdentityMemCache<WorkQueue>();
+        frontier.allQueues = cache;
+        StubQueue commission = frontier.addQueue("eu,europa,commission,");
+        StubQueue data = frontier.addQueue("eu,europa,data,");
+        cache.getMap().put("eu,europa,commission,", commission);
+        cache.getMap().put("eu,europa,data,", data);
+        for (int i = 0; i < 3; i++) {
+            commission.enqueue(frontier, new CrawlURI(
+                    org.archive.net.UURIFactory.getInstance(
+                            "http://commission.europa.eu/" + i)));
+        }
+        data.enqueue(frontier, new CrawlURI(
+                org.archive.net.UURIFactory.getInstance(
+                        "http://data.europa.eu/")));
+        mgr.groupFor("eu,europa,commission,");
+        mgr.groupFor("eu,europa,data,");
+
+        String report = queueGroupReport();
+
+        assertTrue(report.contains("   4 items\n"), report);
+        assertTrue(report.contains("discovered queues (2):\n"), report);
+        assertTrue(report.contains("     - eu,europa,commission, (3 items)\n"),
+                report);
+        assertTrue(report.contains("     - eu,europa,data, (1 items)\n"),
+                report);
+    }
+
+    @Test
     public void testAddMemberReturnValues() {
         assertFalse(mgr.addMemberByHost("nope", "a.example.com"));
         assertFalse(mgr.addMemberBySurt("nope", "com,example,"));
