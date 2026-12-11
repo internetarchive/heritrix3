@@ -85,6 +85,27 @@ implements ReadSource {
         this.blockAwaitingSeedLines = blockAwaitingSeedLines;
     }
 
+    /**
+     * Whether seeds added during a crawl are appended to the seeds source.
+     * This covers seeds discovered as redirects and seeds added by the
+     * operator. The default is true, so existing jobs keep recording those
+     * seeds in the seeds file. Listeners still receive every added seed
+     * during the current crawl.
+     * <p>
+     * To protect a shared ConfigFile, add the following property to the
+     * seeds bean:
+     * <pre>
+     * &lt;property name="persistAddedSeeds" value="false"/&gt;
+     * </pre>
+     */
+    protected boolean persistAddedSeeds = true;
+    public boolean getPersistAddedSeeds() {
+        return persistAddedSeeds;
+    }
+    public void setPersistAddedSeeds(boolean persistAddedSeeds) {
+        this.persistAddedSeeds = persistAddedSeeds;
+    }
+
     public TextSeedModule() {
     }
 
@@ -217,6 +238,7 @@ implements ReadSource {
     /**
      * Add a new seed to scope. By default, simply appends
      * to seeds file, though subclasses may handle differently.
+     * Appending is skipped when {@link #persistAddedSeeds} is false.
      *
      * <p>This method is *not* sufficient to get the new seed 
      * scheduled in the Frontier for crawling -- it only 
@@ -227,24 +249,26 @@ implements ReadSource {
      */
     @Override
     public synchronized void addSeed(final CrawlURI curi) {
-        if(!(textSource instanceof WriteTarget)) {
-            // TODO: do something else to log seed update
-            logger.warning("nowhere to log added seed: "+curi);
-        } else {
-            // TODO: determine if this modification to seeds file means
-            // TextSeedModule should (again) be Checkpointable
-            try {
-                Writer fw = ((WriteTarget)textSource).obtainWriter(true);
-                // Write to new (last) line the URL.
-                fw.write("\n");
-                fw.write("# Heritrix added seed " +
-                    ((curi.getVia() != null) ? "redirect from " + curi.getVia():
-                        "(JMX)") + ".\n");
-                fw.write(curi.toString());
-                fw.flush();
-                fw.close();
-            } catch (IOException e) {
-                DevUtils.warnHandle(e, "problem writing new seed");
+        if (getPersistAddedSeeds()) {
+            if(!(textSource instanceof WriteTarget)) {
+                // TODO: do something else to log seed update
+                logger.warning("nowhere to log added seed: "+curi);
+            } else {
+                // TODO: determine if this modification to seeds file means
+                // TextSeedModule should (again) be Checkpointable
+                try {
+                    Writer fw = ((WriteTarget)textSource).obtainWriter(true);
+                    // Write to new (last) line the URL.
+                    fw.write("\n");
+                    fw.write("# Heritrix added seed " +
+                        ((curi.getVia() != null) ? "redirect from " + curi.getVia():
+                            "(JMX)") + ".\n");
+                    fw.write(curi.toString());
+                    fw.flush();
+                    fw.close();
+                } catch (IOException e) {
+                    DevUtils.warnHandle(e, "problem writing new seed");
+                }
             }
         }
         publishAddedSeed(curi); 
