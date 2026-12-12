@@ -549,6 +549,17 @@ implements Closeable,
      * 
      * @param q
      */
+    /**
+     * Retire a queue whose count says it holds URIs but which gave none, so
+     * that it doesn't stay in process forever.
+     */
+    private void retireUnreadableQueue(WorkQueue wq) {
+        logger.severe("Retiring queue " + wq.getClassKey() + ": its count is "
+                + wq.getCount() + " but no URI could be read from it");
+        retireQueue(wq);
+        wq.makeDirty();
+    }
+
     private void unretireQueue(WorkQueue q) {
 //        assert Thread.currentThread() == managerThread;
 
@@ -631,6 +642,11 @@ implements Closeable,
                     // we know readyQ is not empty (getCount()!=0) so peek()
                     // shouldn't return null
                     CrawlURI readyQUri = readyQ.peek(this);
+                    if (readyQUri == null) {
+                        retireUnreadableQueue(readyQ);
+                        readyQ = null;
+                        continue;
+                    }
                     // see HER-1973 and HER-1946
                     sheetOverlaysManager.applyOverlaysTo(readyQUri);
                     try {
@@ -670,6 +686,7 @@ implements Closeable,
                                 + readyQ.classKey + "\n" 
                                 + readyQ.shortReportLegend() + "\n"
                                 + readyQ.shortReportLine() + "\n");
+                        retireUnreadableQueue(readyQ);
                         break returnauri;
                     }
                     
