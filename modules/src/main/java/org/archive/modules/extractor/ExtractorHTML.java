@@ -81,9 +81,10 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
     // become spurious relative outlinks on every page that repeats the metadata.
     private static final Set<String> TEXTUAL_META_FIELDS = Set.of(
             "og:site_name", "og:title", "og:description", "og:type", "og:locale",
-            "og:locale:alternate", "og:determiner", "twitter:domain", "twitter:title",
-            "twitter:description", "twitter:card", "twitter:site", "twitter:creator",
-            "author", "publisher", "description", "keywords", "generator", "application-name");
+            "og:locale:alternate", "og:determiner", "article:tag", "twitter:domain",
+            "twitter:title", "twitter:description", "twitter:card", "twitter:site",
+            "twitter:creator", "fediverse:creator", "author", "publisher", "description",
+            "keywords", "generator", "application-name");
 
     private final static String MAX_ELEMENT_REPLACE = "MAX_ELEMENT";
     
