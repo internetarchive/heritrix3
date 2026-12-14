@@ -285,10 +285,10 @@ http://example.example/example
     unexpectedPageDetector(UnexpectedPageDetector)
     extractorRobotsTxt(ExtractorRobotsTxt)
     extractorSitemap(ExtractorSitemap)
-    extractorDash(ExtractorDASH) {
-        // maxUrlsPerManifest = 6000
-    }
-    extractorHls(ExtractorHLS)
+    // extractorDash(ExtractorDASH) {
+    //     maxUrlsPerManifest = 6000
+    // }
+    // extractorHls(ExtractorHLS)
     extractorSvg(ExtractorSVG)
     extractorHtml(ExtractorHTML) {
         // extractJavascript = true
@@ -350,9 +350,9 @@ http://example.example/example
                 // ...extract links from sitemaps...
                 ref('extractorSitemap'),
                 // ...extract media segments from MPEG-DASH manifests...
-                ref('extractorDash'),
+                // ref('extractorDash'),
                 // ...extract media resources from HLS playlists...
-                ref('extractorHls'),
+                // ref('extractorHls'),
                 // ...extract outlinks from SVG content...
                 ref('extractorSvg'),
                 // ...extract outlinks from HTML content...
