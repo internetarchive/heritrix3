@@ -35,6 +35,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -130,6 +131,20 @@ implements Closeable,
     }
     public void setQueueGroupManager(QueueGroupManager queueGroupManager) {
         this.queueGroupManager = queueGroupManager;
+    }
+
+    /**
+     * @return the parked queue keys from all configured queue groups, in
+     *         stable group and waiting-list order
+     */
+    protected Set<String> snapshotParkedQueueKeys() {
+        Set<String> parked = new LinkedHashSet<String>();
+        if (queueGroupManager != null) {
+            for (QueueGroup group : queueGroupManager.getGroups()) {
+                parked.addAll(group.waitingKeys());
+            }
+        }
+        return parked;
     }
 
     /**

@@ -303,14 +303,17 @@ You may also compose richer conditions with a `DecideRuleSequence`. Because the
 rule needs a `CrawlURI`, prefer this form when host/SURT/regex matching on the
 `classKey` is not expressive enough for your needs.
 
-**Checkpoint persistence.** Because DecideRule-based membership can only be
-resolved from a real `CrawlURI` (and not from the bare `classKey`), the
-resolved `classKey → group` mapping is **persisted with the checkpoint** and
-re-bound to the configured groups on restore (by group name). This means a
-restored queue keeps its group coordination (shared concurrency, shared delay,
-round-robin) even if no new URI of that queue is enqueued after the restore.
-Entries whose group was renamed or removed in the configuration since the
-checkpoint are dropped on restore.
+**Checkpoint and restart.** Queue keys waiting in a group's parked list are
+written to `BdbFrontier`'s `active` checkpoint file and restored as ready
+queues. They pass through the group gate again after restart. The group's
+scheduling state (active count, wake time, and rotation) starts afresh; it is
+not part of the checkpoint. Queues parked in a `QueueGroup` removed at runtime
+before the checkpoint are not included in this save; this known B3 limitation
+remains.
+
+The checkpoint saves queue keys, not `DecideRule` membership mappings. A
+membership that depends on a `DecideRule` is not restored from the checkpoint
+and must be resolved again from a `CrawlURI` after restart.
 
 ### Example 5 — Multiple groups and combined matchers
 
@@ -382,9 +385,9 @@ declared (e.g. `.*\.europa\.eu`).
 What is removed is a **matcher**, so every queue that matched it (and no other
 matcher of the group) leaves the group:
 
-1. **Cache invalidation** — the cached `classKey → group` resolutions (and the
-   mapping persisted for checkpoints) are cleared, so each queue is resolved
-   again on its next lookup. A queue that no longer matches any group becomes
+1. **Cache invalidation** — the cached `classKey → group` resolutions are
+   cleared, so each queue is resolved again on its next lookup. A queue that
+   no longer matches any group becomes
    **ungrouped** and follows the classic per-host politeness path.
 2. **Rotation clean-up** — the discovered members that no longer match any
    classKey-based matcher of the group are dropped from the round-robin rotation

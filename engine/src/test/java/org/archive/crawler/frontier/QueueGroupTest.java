@@ -27,6 +27,7 @@ import org.archive.net.UURIFactory;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -543,6 +544,22 @@ public class QueueGroupTest {
         assertFalse(g.isWaiting("a"));
         g.park(null);
         assertEquals(0, g.getWaitingCount());
+    }
+
+    @Test
+    public void testWaitingKeysReturnsIndependentSnapshotInInsertionOrder() {
+        QueueGroup g = new QueueGroup("g");
+        g.park("b");
+        g.park("a");
+        g.park("b");
+
+        List<String> snapshot = g.waitingKeys();
+        assertEquals(Arrays.asList("b", "a"), snapshot);
+        assertEquals(2, g.getWaitingCount());
+
+        snapshot.clear();
+        assertEquals(Arrays.asList("b", "a"), g.waitingKeys());
+        assertEquals(2, g.getWaitingCount());
     }
 
     @Test

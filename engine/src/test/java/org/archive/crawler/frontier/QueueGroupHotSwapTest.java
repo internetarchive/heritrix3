@@ -713,4 +713,24 @@ public class QueueGroupHotSwapTest {
         assertSame(group, frontier.groupFor(kept));
         assertNull(frontier.groupFor(removed));
     }
+
+    @Test
+    public void testSnapshotParkedQueueKeysAcrossGroupsDeduplicates() {
+        QueueGroup second = new QueueGroup("g2");
+        group.park("a");
+        group.park("shared");
+        second.park("shared");
+        second.park("c");
+        mgr.addGroup(second);
+
+        assertEquals(Arrays.asList("a", "shared", "c"),
+                new java.util.ArrayList<String>(frontier.snapshotParkedQueueKeys()));
+    }
+
+    @Test
+    public void testSnapshotParkedQueueKeysWithoutManagerIsEmpty() {
+        frontier.setQueueGroupManager(null);
+
+        assertTrue(frontier.snapshotParkedQueueKeys().isEmpty());
+    }
 }

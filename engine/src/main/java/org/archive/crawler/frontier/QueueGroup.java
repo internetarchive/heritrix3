@@ -189,7 +189,9 @@ public class QueueGroup implements Serializable {
      * slot to be released via {@link #release(long, long)}, at which point the
      * frontier pops one of them (see {@link #pollWaiting()}) and re-readies
      * it. This replaces a polling snooze/ready cycle with an event-driven
-     * wake-up. Transient: reset on restart/checkpoint.
+     * wake-up. The wait list itself is transient; {@link BdbFrontier} saves
+     * these keys in its active-queue checkpoint file and restores them as ready
+     * queues on recovery.
      */
     protected transient java.util.LinkedHashSet<String> waitingMembers =
             new java.util.LinkedHashSet<String>();
@@ -724,6 +726,17 @@ public class QueueGroup implements Serializable {
     public synchronized boolean isWaiting(String classKey) {
         return classKey != null && waitingMembers != null
                 && waitingMembers.contains(classKey);
+    }
+
+    /**
+     * @return a snapshot of the member keys currently waiting, in insertion
+     *         order. The returned list is independent of the wait list.
+     */
+    public synchronized List<String> waitingKeys() {
+        if (waitingMembers == null) {
+            return new ArrayList<String>();
+        }
+        return new ArrayList<String>(waitingMembers);
     }
 
     /**
