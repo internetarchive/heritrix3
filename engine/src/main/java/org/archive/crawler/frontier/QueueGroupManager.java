@@ -356,6 +356,102 @@ public class QueueGroupManager implements Serializable {
         return true;
     }
 
+    // ---- runtime exclusion of a single queue by name (scripting console) ----
+
+    /**
+     * Exclude one queue from the named group, at runtime, by name. The
+     * classKey is given in the form produced by the job's queue assignment
+     * policy (e.g. {@code www.x.fr#443} for a host policy, or
+     * {@code fr,x,www,} for the SURT policy). Its {@code #port} and
+     * {@code +subqueue} suffix are ignored: {@code www.x.fr#443},
+     * {@code www.x.fr#8080} and {@code www.x.fr} all exclude every queue of
+     * that host ({@code www.x.fr}, {@code www.x.fr#443},
+     * {@code www.x.fr#8080}, {@code www.x.fr+2}...) and of its sub-domains
+     * ({@code api.www.x.fr#443}...).
+     * The queue must currently be a member of the group. It leaves the
+     * rotation at once and is resolved again: it may fall into a later group,
+     * or none. It stays out of this group, whatever the matchers and the
+     * DecideRule say, until {@link #removeExclusionByName} lifts the
+     * exclusion. The queue is still crawled.
+     *
+     * @return true if the exclusion was added; false if the group does not
+     *         exist, the classKey is null/empty, no queue of that name is a
+     *         member of the group, or the name is already excluded
+     */
+    public synchronized boolean excludeGroupMemberByName(String groupName,
+            String classKey) {
+        QueueGroup g = findGroupByName(groupName);
+        String base = QueueGroup.nameBase(classKey);
+        if (g == null || base == null || g.getExcludeByName().contains(base)) {
+            return false;
+        }
+        boolean member = g.matches(classKey);
+        for (String key : g.memberKeys()) {
+            member |= QueueGroup.coversName(base, key);
+        }
+        for (Map.Entry<String, QueueGroup> e : cache().entrySet()) {
+            member |= e.getValue() == g
+                    && QueueGroup.coversName(base, e.getKey());
+        }
+        if (!member) {
+            return false;
+        }
+        g.getExcludeByName().add(base);
+        g.getSuspendedMembers().addAll(afterExclusionAdded(g));
+        return true;
+    }
+
+    /**
+     * Lift an exclusion made with {@link #excludeGroupMemberByName}. As for
+     * the exclusion, the {@code #port} / {@code +subqueue} suffix of the
+     * classKey is ignored. The queues it was hiding are resolved again and
+     * rejoin the group. A queue that the group had attached by a DecideRule
+     * (which cannot be evaluated from a classKey alone) rejoins at once too,
+     * unless another exclusion of the group still excludes it or an earlier
+     * group selects it by classKey.
+     *
+     * @return true if the name was excluded and the exclusion was lifted
+     */
+    public synchronized boolean removeExclusionByName(String groupName,
+            String classKey) {
+        QueueGroup g = findGroupByName(groupName);
+        String base = QueueGroup.nameBase(classKey);
+        if (g == null || base == null || !g.getExcludeByName().remove(base)) {
+            return false;
+        }
+        evict(key -> QueueGroup.coversName(base, key));
+        java.util.Set<String> suspended = g.getSuspendedMembers();
+        for (String key : new ArrayList<String>(suspended)) {
+            if (!QueueGroup.coversName(base, key)) {
+                continue;
+            }
+            if (g.isExcluded(key)) {
+                // another exclusion still hides it: it stays out of the group
+                continue;
+            }
+            suspended.remove(key);
+            if (g.getGroupMembersByDecideRule() == null
+                    || cache().containsKey(key)) {
+                // resolved by its classKey alone (or already resolved)
+                continue;
+            }
+            QueueGroup target = null;
+            for (QueueGroup other : groups) {
+                if (other == g) {
+                    target = g;
+                    break;
+                }
+                if (other.matches(key)) {
+                    break;
+                }
+            }
+            if (target != null) {
+                commit(key, target);
+            }
+        }
+        return true;
+    }
+
     // ---- runtime exclusions (scripting console) ----
 
     /**
@@ -492,8 +588,10 @@ public class QueueGroupManager implements Serializable {
      * later group, or none). Only those queues are touched: unlike
      * {@link #clearCache()}, other queues, including those attached to a
      * group by a DecideRule, keep their group.
+     *
+     * @return the keys of the queues that left the group
      */
-    protected void afterExclusionAdded(QueueGroup group) {
+    protected List<String> afterExclusionAdded(QueueGroup group) {
         List<String> excluded = new ArrayList<String>();
         for (String key : group.memberKeys()) {
             if (group.isExcluded(key)) {
@@ -508,6 +606,7 @@ public class QueueGroupManager implements Serializable {
         }
         java.util.Set<String> set = new java.util.HashSet<String>(excluded);
         evict(set::contains);
+        return excluded;
     }
 
     /**

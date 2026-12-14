@@ -1652,6 +1652,7 @@ implements Closeable,
             appendExclusionList(writer, "host", group.getExcludeByHost());
             appendExclusionList(writer, "regex", group.getExcludeByRegex());
             appendExclusionList(writer, "surt", group.getExcludeBySurt());
+            appendExclusionList(writer, "name", group.getExcludeByName());
             writer.print("   discovered queues (");
             writer.print(discovered.size());
             writer.print("):\n");

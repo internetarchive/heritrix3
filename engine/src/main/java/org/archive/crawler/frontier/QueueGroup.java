@@ -144,6 +144,18 @@ public class QueueGroup implements Serializable {
     protected List<String> excludeBySurt =
             new CopyOnWriteArrayList<String>();
 
+    /**
+     * Queue names excluded at runtime (see
+     * {@link QueueGroupManager#excludeGroupMemberByName}). Each value is a
+     * name base (see {@link #nameBase}): the classKey without its
+     * {@code #port} / {@code +subqueue} suffix, in the form produced by the
+     * queue assignment policy (host, or SURT). Every queue whose base is that
+     * name, or a sub-domain of it (see {@link #coversName}), is excluded,
+     * whatever its port.
+     */
+    protected List<String> excludeByName =
+            new CopyOnWriteArrayList<String>();
+
     /** Max member queues collected simultaneously (shared concurrency). */
     protected int maxParallelInGroup = 1;
 
@@ -182,6 +194,10 @@ public class QueueGroup implements Serializable {
     protected transient java.util.LinkedHashSet<String> waitingMembers =
             new java.util.LinkedHashSet<String>();
 
+    /** See {@link #getSuspendedMembers()}. */
+    protected transient java.util.Set<String> suspendedMembers =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public QueueGroup() {
     }
 
@@ -202,8 +218,12 @@ public class QueueGroup implements Serializable {
         if (excludeBySurt == null) {
             excludeBySurt = new CopyOnWriteArrayList<String>();
         }
+        if (excludeByName == null) {
+            excludeByName = new CopyOnWriteArrayList<String>();
+        }
         discoveredMembers = new java.util.LinkedHashSet<String>();
         waitingMembers = new java.util.LinkedHashSet<String>();
+        suspendedMembers = java.util.concurrent.ConcurrentHashMap.newKeySet();
     }
 
     public QueueGroup(String name) {
@@ -296,6 +316,34 @@ public class QueueGroup implements Serializable {
                 : new CopyOnWriteArrayList<String>();
     }
 
+    public List<String> getExcludeByName() {
+        return excludeByName;
+    }
+
+    public void setExcludeByName(List<String> excludeByName) {
+        java.util.Set<String> bases = new java.util.LinkedHashSet<String>();
+        if (excludeByName != null) {
+            for (String value : excludeByName) {
+                String base = nameBase(value);
+                if (base != null) {
+                    bases.add(base);
+                }
+            }
+        }
+        this.excludeByName = new CopyOnWriteArrayList<String>(bases);
+    }
+
+    /**
+     * Queues that left this group because of an exclusion by name (see
+     * {@link QueueGroupManager#excludeGroupMemberByName}). Lifting the
+     * exclusion puts them back at once, even when a DecideRule had attached
+     * them (a rule cannot be evaluated from a classKey alone). Transient:
+     * lost on restart, then the queue rejoins at its next enqueue.
+     */
+    java.util.Set<String> getSuspendedMembers() {
+        return suspendedMembers;
+    }
+
     public DecideRule getGroupMembersByDecideRule() {
         return groupMembersByDecideRule;
     }
@@ -358,6 +406,50 @@ public class QueueGroup implements Serializable {
             cut = plus;
         }
         return (cut >= 0) ? classKey.substring(0, cut) : classKey;
+    }
+
+    /**
+     * Name base of a classKey: the key without its {@code #port} or
+     * {@code +subqueue} suffix, in lower case, as the queue assignment policy
+     * wrote it (a host such as {@code www.x.fr}, or a SURT such as
+     * {@code fr,x,www,} which always ends with a comma). No conversion between
+     * host and SURT forms is made.
+     *
+     * @return the base, or null if the key is null or empty
+     */
+    static String nameBase(String classKey) {
+        if (classKey == null) {
+            return null;
+        }
+        String base = hostPart(classKey.trim());
+        if (base == null || base.isEmpty()) {
+            return null;
+        }
+        base = base.toLowerCase(java.util.Locale.ROOT);
+        if (base.indexOf(',') >= 0 && !base.endsWith(",")) {
+            base = base + ",";
+        }
+        return base;
+    }
+
+    /**
+     * @return true if the queue {@code classKey} is the excluded name
+     *         {@code base} (see {@link #nameBase}) or one of its sub-domains,
+     *         whatever its port. For a host base ({@code x.fr}) the sub-domains
+     *         are {@code *.x.fr}; for a SURT base ({@code fr,x,}) they are the
+     *         keys that start with it ({@code fr,x,api,}).
+     */
+    static boolean coversName(String base, String classKey) {
+        String key = nameBase(classKey);
+        if (base == null || key == null) {
+            return false;
+        }
+        if (key.equals(base)) {
+            return true;
+        }
+        return base.indexOf(',') >= 0
+                ? key.startsWith(base)
+                : key.endsWith("." + base);
     }
 
     /**
@@ -528,6 +620,13 @@ public class QueueGroup implements Serializable {
     public boolean isExcluded(String classKey) {
         if (classKey == null) {
             return false;
+        }
+        if (excludeByName != null) {
+            for (String base : excludeByName) {
+                if (coversName(base, classKey)) {
+                    return true;
+                }
+            }
         }
         if (excludeByHost != null) {
             for (String value : excludeByHost) {
