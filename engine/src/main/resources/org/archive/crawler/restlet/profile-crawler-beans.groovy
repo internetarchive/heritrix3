@@ -288,6 +288,7 @@ http://example.example/example
     extractorDash(ExtractorDASH) {
         // maxUrlsPerManifest = 6000
     }
+    extractorHls(ExtractorHLS)
     extractorSvg(ExtractorSVG)
     extractorHtml(ExtractorHTML) {
         // extractJavascript = true
@@ -302,7 +303,6 @@ http://example.example/example
         // obeyRelNofollow = false
     }
     extractorCss(ExtractorCSS)
-    extractorHls(ExtractorHLS)
     extractorJs(ExtractorJS)
     extractorSwf(ExtractorSWF)
     /*
@@ -351,14 +351,14 @@ http://example.example/example
                 ref('extractorSitemap'),
                 // ...extract media segments from MPEG-DASH manifests...
                 ref('extractorDash'),
+                // ...extract media resources from HLS playlists...
+                ref('extractorHls'),
                 // ...extract outlinks from SVG content...
                 ref('extractorSvg'),
                 // ...extract outlinks from HTML content...
                 ref('extractorHtml'),
                 // ...extract outlinks from CSS content...
                 ref('extractorCss'),
-                // ...extract media resources from HLS playlists...
-                ref('extractorHls'),
                 // ...extract outlinks from Javascript content...
                 ref('extractorJs'),
                 // ...extract outlinks from Flash content...
