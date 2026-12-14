@@ -105,6 +105,7 @@ http://example.example/example
         ''')
         // sourceTagSeeds = false
         // blockAwaitingSeedLines = -1
+        persistAddedSeeds = false
     }
 
     /**
@@ -117,6 +118,7 @@ http://example.example/example
         textSource = new ConfigFile(path: 'seeds.txt')
         // sourceTagSeeds = false
         // blockAwaitingSeedLines = -1
+        persistAddedSeeds = false
     }
     */
 

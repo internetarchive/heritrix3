@@ -92,6 +92,7 @@ http://example.example/example
      </property>
 <!-- <property name='sourceTagSeeds' value='false'/> -->
 <!-- <property name='blockAwaitingSeedLines' value='-1'/> -->
+     <property name='persistAddedSeeds' value='false'/>
  </bean>
  
  <!-- SEEDS ALTERNATE APPROACH: specifying external seeds.txt file in
@@ -106,6 +107,7 @@ http://example.example/example
   </property>
   <property name='sourceTagSeeds' value='false'/>
   <property name='blockAwaitingSeedLines' value='-1'/>
+  <property name='persistAddedSeeds' value='false'/>
  </bean>
   -->
  
