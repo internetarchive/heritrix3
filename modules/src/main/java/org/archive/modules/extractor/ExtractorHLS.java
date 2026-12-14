@@ -31,6 +31,7 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.commons.io.input.BoundedInputStream;
 import org.archive.modules.CrawlURI;
 import org.archive.net.UURI;
 import org.archive.net.UURIFactory;
@@ -54,6 +55,20 @@ public class ExtractorHLS extends ContentExtractor {
     private static final Pattern ATTRIBUTE = Pattern.compile(
             "\\G\\s*([A-Z0-9-]+)=(?:\"([^\"\\r\\n]*)\"|([^,\"\\s]+))\\s*(?:,|$)");
 
+    {
+        setMaxSizeToParse(10 * 1024 * 1024L); // 10MB
+    }
+    public long getMaxSizeToParse() {
+        return (Long) kp.get("maxSizeToParse");
+    }
+    /**
+     * The maximum number of bytes of a playlist to parse, after any content encoding such as
+     * gzip is decoded. Links after this point are not extracted.
+     */
+    public void setMaxSizeToParse(long maxSizeToParse) {
+        kp.put("maxSizeToParse", maxSizeToParse);
+    }
+
     @Override
     protected boolean shouldExtract(CrawlURI curi) {
         if (MIME_TYPES.stream().anyMatch(curi::hasContentType)) {
@@ -73,8 +88,12 @@ public class ExtractorHLS extends ContentExtractor {
 
     @Override
     protected boolean innerExtract(CrawlURI curi) {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                curi.getRecorder().getContentReplayInputStream(), StandardCharsets.UTF_8))) {
+        try (BoundedInputStream in = BoundedInputStream.builder()
+                .setInputStream(curi.getRecorder().getContentReplayInputStream())
+                .setMaxCount(getMaxSizeToParse())
+                .get();
+             BufferedReader reader = new BufferedReader(
+                     new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String header = reader.readLine();
             if (header != null && header.startsWith("\ufeff")) {
                 header = header.substring(1);
@@ -82,28 +101,41 @@ public class ExtractorHLS extends ContentExtractor {
             if (header == null || !header.trim().equals("#EXTM3U")) {
                 return false;
             }
+            // Each line is extracted once the next is read, so that a line cut off at
+            // maxSizeToParse isn't used.
+            String previous = null;
             String line;
             while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) {
-                    continue;
+                if (previous != null) {
+                    extractLine(curi, previous);
                 }
-                if (!line.startsWith("#")) {
-                    extractLink(curi, line, "uri");
-                } else {
-                    int colon = line.indexOf(':');
-                    if (colon > 0) {
-                        String tag = line.substring(1, colon);
-                        if (URI_TAGS.contains(tag)) {
-                            extractLink(curi, uriAttribute(line.substring(colon + 1)), tag + "/URI");
-                        }
-                    }
-                }
+                previous = line;
+            }
+            if (previous != null && in.getRemaining() > 0) {
+                extractLine(curi, previous);
             }
             return true;
         } catch (IOException e) {
             LOGGER.log(Level.FINE, "Unable to read HLS playlist " + curi, e);
             return false;
+        }
+    }
+
+    private void extractLine(CrawlURI curi, String line) {
+        line = line.trim();
+        if (line.isEmpty()) {
+            return;
+        }
+        if (!line.startsWith("#")) {
+            extractLink(curi, line, "uri");
+        } else {
+            int colon = line.indexOf(':');
+            if (colon > 0) {
+                String tag = line.substring(1, colon);
+                if (URI_TAGS.contains(tag)) {
+                    extractLink(curi, uriAttribute(line.substring(colon + 1)), tag + "/URI");
+                }
+            }
         }
     }
 

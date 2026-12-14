@@ -129,6 +129,16 @@ public class ExtractorHLSTest extends ContentExtractorTestBase {
     }
 
     @Test
+    void stopsAtMaxSizeToParse() throws Exception {
+        String content = "#EXTM3U\none.ts\ntwo.ts\nthree.ts\n";
+        ((ExtractorHLS) extractor).setMaxSizeToParse(content.indexOf("three") + 3);
+        CrawlURI curi = playlist("https://example.org/list.m3u8", "audio/mpegurl", content);
+        extractor.process(curi);
+        assertEquals(Set.of("https://example.org/one.ts", "https://example.org/two.ts"), urls(curi));
+        assertTrue(curi.hasBeenLinkExtracted());
+    }
+
+    @Test
     void respectsMaximumOutlinks() throws Exception {
         extractor.setExtractorParameters(new ExtractorParameters() {
             public int getMaxOutlinks() { return 2; }
