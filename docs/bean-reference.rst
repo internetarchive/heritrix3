@@ -428,6 +428,11 @@ ExtractorDOC
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorDOC
 
+ExtractorHLS
+~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ExtractorHLS
+
 ExtractorHTML
 ~~~~~~~~~~~~~
 

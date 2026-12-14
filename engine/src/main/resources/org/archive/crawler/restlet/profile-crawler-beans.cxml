@@ -305,9 +305,11 @@ http://example.example/example
  <bean id="extractorSitemap" class="org.archive.modules.extractor.ExtractorSitemap">
  </bean>
  
- <bean id="extractorDash" class="org.archive.modules.extractor.ExtractorDASH">
-  <!-- <property name="maxUrlsPerManifest" value="6000" /> -->
- </bean>
+ <!-- <bean id="extractorDash" class="org.archive.modules.extractor.ExtractorDASH">
+  <property name="maxUrlsPerManifest" value="6000" />
+ </bean> -->
+ <!-- <bean id="extractorHls" class="org.archive.modules.extractor.ExtractorHLS">
+ </bean> -->
  <bean id="extractorSvg" class="org.archive.modules.extractor.ExtractorSVG">
  </bean>
  <bean id="extractorHtml" class="org.archive.modules.extractor.ExtractorHTML">
@@ -393,7 +395,9 @@ http://example.example/example
     <!-- ...extract links from sitemaps... -->
     <ref bean="extractorSitemap"/>
     <!-- ...extract media segments from MPEG-DASH manifests... -->
-    <ref bean="extractorDash"/>
+    <!-- <ref bean="extractorDash"/> -->
+    <!-- ...extract media resources from HLS playlists... -->
+    <!-- <ref bean="extractorHls"/> -->
     <!-- ...extract outlinks from SVG content... -->
     <ref bean="extractorSvg"/>
     <!-- ...extract outlinks from HTML content... -->
