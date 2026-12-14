@@ -45,6 +45,9 @@ public interface BrowsingContext extends BiDiModule {
     record Info(Context context, String url) {
     }
 
+    record ContextCreated(Context context, Context parent, String url) implements BiDiEvent {
+    }
+
     record DownloadWillBegin(Context context, String url) implements BiDiEvent {
     }
 

@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -75,6 +76,15 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
 
     private static Logger logger =
         Logger.getLogger(ExtractorHTML.class.getName());
+
+    // These fields describe text, not resources. Domain-like names otherwise
+    // become spurious relative outlinks on every page that repeats the metadata.
+    private static final Set<String> TEXTUAL_META_FIELDS = Set.of(
+            "og:site_name", "og:title", "og:description", "og:type", "og:locale",
+            "og:locale:alternate", "og:determiner", "article:tag", "twitter:domain",
+            "twitter:title", "twitter:description", "twitter:card", "twitter:site",
+            "twitter:creator", "fediverse:creator", "author", "publisher", "description",
+            "keywords", "generator", "application-name");
 
     private final static String MAX_ELEMENT_REPLACE = "MAX_ELEMENT";
     
@@ -954,7 +964,13 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
                 // assume it's okay to extract
             }
         }
+        return isHtml(uri);
+    }
 
+    /**
+     * Whether the content is HTML, going by its content type or else by how it starts.
+     */
+    public static boolean isHtml(CrawlURI uri) {
         if (uri.hasContentType("text/html")
                 || uri.hasContentType("application/xhtml+xml")
                 || uri.hasContentType("text/vnd.wap.wml")
@@ -964,11 +980,7 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
         }
 
         String contentPrefixLC = uri.getRecorder().getContentReplayPrefixString(1000).toLowerCase();
-        if (contentPrefixLC.contains("<html") || contentPrefixLC.contains("<!doctype html")) {
-            return true;
-        }
-
-        return false;
+        return contentPrefixLC.contains("<html") || contentPrefixLC.contains("<!doctype html");
     }
 
     public boolean innerExtract(CrawlURI curi) {
@@ -1187,6 +1199,7 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
     protected boolean processMeta(CrawlURI curi, CharSequence cs) {
         Matcher attr = TextUtils.getMatcher(eachAttributePattern,cs);
         String name = null;
+        String property = null;
         String httpEquiv = null;
         String content = null;
         while (attr.find()) {
@@ -1197,6 +1210,8 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
             value = TextUtils.unescapeHtml(value);
             if (attr.group(1).equalsIgnoreCase("name")) {
                 name = value.toString();
+            } else if (attr.group(1).equalsIgnoreCase("property")) {
+                property = value.toString();
             } else if (attr.group(1).equalsIgnoreCase("http-equiv")) {
                 httpEquiv = value.toString();
             } else if (attr.group(1).equalsIgnoreCase("content")) {
@@ -1234,7 +1249,7 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
                 }
             }
         }
-        else if (content != null) {
+        else if (content != null && !isTextualMetaField(name) && !isTextualMetaField(property)) {
             //look for likely urls in 'content' attribute
             try {
                 if (UriUtils.isVeryLikelyUri(UriUtils.speculativeFixup(content, curi.getUURI()))) {
@@ -1247,6 +1262,10 @@ public class ExtractorHTML extends ContentExtractor implements InitializingBean 
             }
         }        
         return false;
+    }
+
+    private static boolean isTextualMetaField(String field) {
+        return field != null && TEXTUAL_META_FIELDS.contains(field.trim().toLowerCase(Locale.ROOT));
     }
 
     /**

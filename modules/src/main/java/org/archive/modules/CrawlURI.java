@@ -1274,6 +1274,15 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
         return this.viaContext;
     }
 
+    /**
+     * The context of the link this URI was first reached by, before any redirects. For example,
+     * the target of a redirect from an image keeps the image's context.
+     */
+    public LinkContext getOriginalViaContext() {
+        LinkContext original = data == null ? null : (LinkContext) data.get(A_ORIGINAL_VIA_CONTEXT);
+        return original != null ? original : viaContext;
+    }
+
     
     /**
      * @return True if this CrawlURI was result of a redirect:
@@ -1514,6 +1523,10 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
                 this.getUURI(), 
                 context);
         newCaURI.inheritFrom(this);
+        LinkContext originalViaContext = getOriginalViaContext();
+        if (hop == Hop.REFER && originalViaContext != null) {
+            newCaURI.getData().put(A_ORIGINAL_VIA_CONTEXT, originalViaContext);
+        }
         return newCaURI;
     }
 

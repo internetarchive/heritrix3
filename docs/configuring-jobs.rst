@@ -269,8 +269,7 @@ Decide Rules
 :deciderule:`TransclusionDecideRule`
     This DecideRule accepts any URI whose path-from-seed ends in at least one non-navlink hop. A navlink hop is
     represented by an "L".  Also, the number of non-navlink hops in the path-from-seed cannot exceed the configured
-    value. If ``speculativePageScope`` is set, embeds of HTML pages that were discovered speculatively (for example
-    from JavaScript) are only accepted if that rule accepts the page itself.
+    value.
 :deciderule:`PrerequisiteAcceptDecideRule`
     This DecideRule accepts all "prerequisite" URIs.  Prerequisite URIs are those whose hops-path has a "P" in the
     last position.

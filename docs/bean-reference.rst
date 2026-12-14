@@ -176,6 +176,11 @@ IdenticalDigestDecideRule
 
 .. bean-doc:: org.archive.modules.deciderules.recrawl.IdenticalDigestDecideRule
 
+IpAddressRangeDecideRule
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.deciderules.IpAddressRangeDecideRule
+
 IpAddressSetDecideRule
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -423,6 +428,11 @@ ExtractorDOC
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorDOC
 
+ExtractorHLS
+~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ExtractorHLS
+
 ExtractorHTML
 ~~~~~~~~~~~~~
 
@@ -630,6 +640,11 @@ ScriptedProcessor
 ~~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.modules.ScriptedProcessor
+
+UnexpectedPageDetector
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.processor.UnexpectedPageDetector
 
 Recrawl Processors
 ------------------

@@ -85,6 +85,20 @@ implements ReadSource {
         this.blockAwaitingSeedLines = blockAwaitingSeedLines;
     }
 
+    /**
+     * Whether to append seeds added during the crawl, such as redirected seeds or seeds imported
+     * by the operator, to the seeds file. Set to false if the seeds file is shared with other
+     * jobs and must not be modified. Added seeds are crawled either way, but if the job is
+     * relaunched they will no longer be seeds.
+     */
+    protected boolean persistAddedSeeds = true;
+    public boolean getPersistAddedSeeds() {
+        return persistAddedSeeds;
+    }
+    public void setPersistAddedSeeds(boolean persistAddedSeeds) {
+        this.persistAddedSeeds = persistAddedSeeds;
+    }
+
     public TextSeedModule() {
     }
 
@@ -227,6 +241,13 @@ implements ReadSource {
      */
     @Override
     public synchronized void addSeed(final CrawlURI curi) {
+        if (persistAddedSeeds) {
+            appendToSeedsFile(curi);
+        }
+        publishAddedSeed(curi); 
+    }
+
+    private void appendToSeedsFile(CrawlURI curi) {
         if(!(textSource instanceof WriteTarget)) {
             // TODO: do something else to log seed update
             logger.warning("nowhere to log added seed: "+curi);
@@ -247,7 +268,6 @@ implements ReadSource {
                 DevUtils.warnHandle(e, "problem writing new seed");
             }
         }
-        publishAddedSeed(curi); 
     }
 
     public Reader obtainReader() {

@@ -36,7 +36,7 @@ import org.archive.modules.behaviors.Behavior;
 import org.archive.modules.behaviors.ExtractLinksBehavior;
 import org.archive.modules.behaviors.Page;
 import org.archive.modules.behaviors.ScrollDownBehavior;
-import org.archive.modules.extractor.Extractor;
+import org.archive.modules.extractor.HTMLLinkContext;
 import org.archive.modules.extractor.Hop;
 import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.extractor.UriErrorLoggerModule;
@@ -103,6 +103,7 @@ import static org.archive.modules.fetcher.FetchErrors.TIMER_TRUNC;
 public class BrowserProcessor extends Processor {
     private static final System.Logger logger = System.getLogger(BrowserProcessor.class.getName());
     protected static final String PAGE_ID_HEADER = "Heritrix-Request-ID";
+    protected static final String DESTINATION_HEADER = "Heritrix-Request-Destination";
     private static final String PROXY_PROBE_URL = "https://heritrix-proxy-probe.invalid/";
     private static final long PROXY_PROBE_TIMEOUT_SECONDS = 10;
     private static final EnumSet<HttpHeader> NOT_REPLAYED_HEADERS = EnumSet.of(
@@ -134,7 +135,7 @@ public class BrowserProcessor extends Processor {
     protected final Map<String, BrowserPage> pages = new ConcurrentHashMap<>();
     protected final Map<BrowsingContext.Context, String> pageIdsByContext = new ConcurrentHashMap<>();
     protected final Map<String, CompletableFuture<Void>> proxyProbes = new ConcurrentHashMap<>();
-    protected final ProcessorChain extractorChain = new ProcessorChain();
+    protected final ProcessorChain postFetchChain = new ProcessorChain();
     protected final AtomicLong subresourcesRecorded = new AtomicLong();
     protected final AtomicLong subresourcesReplayed = new AtomicLong();
     protected CaptureIndex captureIndex;
@@ -355,7 +356,7 @@ public class BrowserProcessor extends Processor {
 
             curi.getAnnotations().add("browser");
         } finally {
-            pageIdsByContext.remove(tab);
+            pageIdsByContext.values().removeIf(pageId::equals);
             pages.remove(pageId);
             try {
                 driver.browsingContext().close(tab);
@@ -385,8 +386,18 @@ public class BrowserProcessor extends Processor {
         }
         super.start();
 
-        extractorChain.setProcessors(crawlController.getFetchChain().getProcessors().stream()
-                .filter(processor -> processor instanceof Extractor).toList());
+        // subresources go through the rest of the fetch chain as if fetched by the fetcher
+        List<Processor> processors = crawlController.getFetchChain().getProcessors();
+        int fetcherIndex = processors.indexOf(fetcher);
+        if (fetcherIndex < 0) {
+            logger.log(WARNING, "The fetcher isn't in the fetch chain, so subresources recorded "
+                    + "by the browser won't be processed further");
+            postFetchChain.setProcessors(List.of());
+        } else {
+            postFetchChain.setProcessors(processors.subList(fetcherIndex + 1, processors.size())
+                    .stream().filter(processor -> !(processor instanceof BrowserProcessor))
+                    .toList());
+        }
         Path scratchDir = crawlController.getScratchDir().getFile().toPath();
         try {
             // if this is the first launch, scratchDir may not exist yet
@@ -444,6 +455,12 @@ public class BrowserProcessor extends Processor {
                         new Network.UrlPatternPattern("pattern", "https")));
     }
 
+    private void handleContextCreated(BrowsingContext.ContextCreated event) {
+        // frames belong to the page of the context they were created in
+        String pageId = event.parent() == null ? null : pageIdsByContext.get(event.parent());
+        if (pageId != null) pageIdsByContext.put(event.context(), pageId);
+    }
+
     private void handleDownloadWillBegin(BrowsingContext.DownloadWillBegin event) {
         String pageId = pageIdsByContext.get(event.context());
         BrowserPage page = pageId == null ? null : pages.get(pageId);
@@ -456,6 +473,10 @@ public class BrowserProcessor extends Processor {
         String pageId = pageIdsByContext.get(event.context());
         if (pageId != null) {
             requestHeaders.add(new Network.Header(PAGE_ID_HEADER, pageId));
+            String destination = event.request().destination();
+            if (destination != null && !destination.isEmpty()) {
+                requestHeaders.add(new Network.Header(DESTINATION_HEADER, destination));
+            }
             BrowserPage page = pages.get(pageId);
             if (page != null) {
                 String userAgent = page.userAgent();
@@ -510,7 +531,8 @@ public class BrowserProcessor extends Processor {
                     page.unrecordedSubresources().add(proxyRequest.url());
                     proxyRequest.serveRequestedRange();
                 }
-                proxyRequest.setListener(new SubresourceRecorder(page, proxyRequest.url()));
+                proxyRequest.setListener(new SubresourceRecorder(page, proxyRequest.url(),
+                        proxyRequest.request().getHeaders().get(DESTINATION_HEADER)));
             }
             proxyRequest.setUpstreamProxy(page.proxy);
         }
@@ -794,6 +816,18 @@ public class BrowserProcessor extends Processor {
     }
 
     /**
+     * The link context of a subresource, going by what the browser loaded it for. Documents loaded
+     * into frames get the element as their context, so they can be told apart from other embeds.
+     */
+    static LinkContext linkContext(String destination) {
+        if (destination == null) return LinkContext.EMBED_MISC;
+        return switch (destination) {
+            case "frame", "iframe", "object", "embed" -> HTMLLinkContext.get(destination);
+            default -> LinkContext.EMBED_MISC;
+        };
+    }
+
+    /**
      * Records the request and response for a subresource the browser loads via the MITM proxy.
      */
     private class SubresourceRecorder implements MitmProxy.ExchangeListener {
@@ -806,10 +840,11 @@ public class BrowserProcessor extends Processor {
         private boolean recordingFailed;
         private boolean truncated;
 
-        public SubresourceRecorder(BrowserPage page, String url) throws IOException {
+        public SubresourceRecorder(BrowserPage page, String url, String destination)
+                throws IOException {
             this.page = page;
             this.url = url;
-            this.curi = page.curi().createCrawlURI(url, LinkContext.EMBED_MISC, Hop.EMBED);
+            this.curi = page.curi().createCrawlURI(url, linkContext(destination), Hop.EMBED);
             String requestId = UUID.randomUUID().toString();
             Recorder recorder = new Recorder(crawlController.getScratchDir().getFile(),
                     getClass().getSimpleName() + "-" + requestId,
@@ -826,7 +861,8 @@ public class BrowserProcessor extends Processor {
 
         @Override
         public void onBegin(org.eclipse.jetty.client.Request request) {
-            request.headers(headers -> headers.remove(PAGE_ID_HEADER).remove(HttpHeader.RANGE)
+            request.headers(headers -> headers.remove(PAGE_ID_HEADER).remove(DESTINATION_HEADER)
+                    .remove(HttpHeader.RANGE)
                     .remove(HttpHeader.IF_RANGE));
         }
 
@@ -905,7 +941,7 @@ public class BrowserProcessor extends Processor {
 
                     KeyedProperties.loadOverridesFrom(curi);
                     try {
-                        extractorChain.process(curi, null);
+                        postFetchChain.process(curi, null);
 
                         if (frontier != null) frontier.beginDisposition(curi);
                         try {
@@ -945,7 +981,7 @@ public class BrowserProcessor extends Processor {
     private static class UnrecordedExchange implements MitmProxy.ExchangeListener {
         @Override
         public void onBegin(org.eclipse.jetty.client.Request request) {
-            request.headers(headers -> headers.remove(PAGE_ID_HEADER));
+            request.headers(headers -> headers.remove(PAGE_ID_HEADER).remove(DESTINATION_HEADER));
         }
 
         @Override
@@ -1095,6 +1131,7 @@ public class BrowserProcessor extends Processor {
             try {
                 driver.session().subscribe(List.of("browsingContext.contextCreated",
                         "browsingContext.downloadWillBegin", "network.beforeRequestSent"), null);
+                driver.on(BrowsingContext.ContextCreated.class, event -> handleContextCreated(event));
                 driver.on(Network.BeforeRequestSent.class, event -> handleBeforeRequestSent(driver, event));
                 driver.on(BrowsingContext.DownloadWillBegin.class, event -> handleDownloadWillBegin(event));
                 probeProxy(driver);

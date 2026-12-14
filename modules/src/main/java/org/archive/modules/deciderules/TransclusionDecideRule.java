@@ -70,29 +70,6 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
         kp.put("maxSpeculativeHops", maxSpeculativeHops);
     }
 
-    public DecideRule getSpeculativePageScope() {
-        return (DecideRule) kp.get("speculativePageScope");
-    }
-    /**
-     * Rule deciding whether a page that was discovered speculatively, such as a URL found in
-     * JavaScript, is in scope in its own right. When set, URIs discovered from an HTML page
-     * reached by a speculative ('X') hop are only accepted if this rule ACCEPTs that page.
-     * This stops out-of-scope pages from pulling in their own embedded resources, while
-     * speculatively discovered images, scripts and other non-HTML resources are still accepted.
-     * Usually set to the crawl's own scope, in which case this rule abstains while the page is
-     * being checked so that the page must be in scope without the help of transclusion. When
-     * unset, embeds of speculatively discovered pages are accepted like any others.
-     */
-    public void setSpeculativePageScope(DecideRule speculativePageScope) {
-        kp.put("speculativePageScope", speculativePageScope);
-    }
-
-    /**
-     * The speculatively discovered page currently being checked against the speculative page
-     * scope by this thread. Transclusion rules abstain from deciding on it.
-     */
-    private static final ThreadLocal<CrawlURI> pageBeingChecked = new ThreadLocal<>();
-
     /**
      * Usual constructor. 
      */
@@ -107,9 +84,6 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
      * @return true if the transitive hops &gt;0 and &lt;= max
      */
     protected boolean evaluate(CrawlURI curi) {
-        if (pageBeingChecked.get() == curi) {
-            return false;
-        }
         String hopsPath = curi.getPathFromSeed();
         if (hopsPath == null || hopsPath.length() == 0) {
             return false; 
@@ -141,44 +115,8 @@ public class TransclusionDecideRule extends PredicatedDecideRule {
             return false;
         }
         
-        if (isFromOutOfScopeSpeculativePage(curi)) {
-            return false;
-        }
-
         // transclusion applies as long as non-ref hops less than max
         return nonrefCount <= getMaxTransHops();
-    }
-
-    /**
-     * Whether the URI was discovered from a successfully fetched HTML page that was itself
-     * reached speculatively (ignoring redirects) and isn't accepted by the speculative page
-     * scope.
-     */
-    protected boolean isFromOutOfScopeSpeculativePage(CrawlURI curi) {
-        DecideRule pageScope = getSpeculativePageScope();
-        CrawlURI via = curi.getFullVia();
-        if (pageScope == null || via == null || via.getContentType() == null
-                || via.getFetchStatus() < 200 || via.getFetchStatus() >= 300) {
-            return false;
-        }
-        String viaPath = via.getPathFromSeed();
-        int i = viaPath.length() - 1;
-        while (i >= 0 && viaPath.charAt(i) == Hop.REFER.getHopChar()) {
-            i--;
-        }
-        if (i < 0 || viaPath.charAt(i) != Hop.SPECULATIVE.getHopChar()) {
-            return false;
-        }
-        if (!via.hasContentType("text/html") &&
-            !via.hasContentType("application/xhtml+xml")) {
-            return false;
-        }
-        pageBeingChecked.set(via);
-        try {
-            return pageScope.decisionFor(via) != DecideResult.ACCEPT;
-        } finally {
-            pageBeingChecked.remove();
-        }
     }
 
 

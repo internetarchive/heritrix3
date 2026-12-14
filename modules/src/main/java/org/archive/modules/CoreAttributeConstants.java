@@ -88,6 +88,9 @@ public interface CoreAttributeConstants {
      * via) this URI. 
      */
     public static final String A_HERITABLE_KEYS = "heritable";
+
+    /** context of the link a redirected URI was first reached by */
+    public static final String A_ORIGINAL_VIA_CONTEXT = "original-via-context";
     
     /** flag indicating the containing queue should be retired */ 
     public static final String A_FORCE_RETIRE = "force-retire";
