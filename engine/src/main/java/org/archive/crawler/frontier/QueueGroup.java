@@ -792,9 +792,15 @@ public class QueueGroup implements Serializable {
      * Idempotent. A key parked on the waiting list is left there: the
      * frontier hands it back to circulation on the next slot release.
      *
+     * <p>Package-private on purpose: it is not part of the public API and
+     * does not appear in the public methods listed by the scripting console
+     * (reflection on {@code getMethods()}). Groovy ignores Java visibility,
+     * so it can still be called by name from the console. The key must be the
+     * exact classKey (e.g. {@code host#443}): no prefix comparison is made.</p>
+     *
      * @return true if the key was known
      */
-    public synchronized boolean forgetMember(String classKey) {
+    synchronized boolean forgetMember(String classKey) {
         if (classKey == null || discoveredMembers == null) {
             return false;
         }
