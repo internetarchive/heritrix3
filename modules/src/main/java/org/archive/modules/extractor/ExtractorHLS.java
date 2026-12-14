@@ -23,6 +23,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.logging.Level;
@@ -44,7 +45,7 @@ import org.archive.url.URIException;
 public class ExtractorHLS extends ContentExtractor {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = Logger.getLogger(ExtractorHLS.class.getName());
-    private static final Set<String> MIME_TYPES = Set.of("application/vnd.apple.mpegurl",
+    private static final List<String> MIME_TYPES = List.of("application/vnd.apple.mpegurl",
             "audio/mpegurl", "application/x-mpegurl", "audio/x-mpegurl");
     private static final Set<String> URI_TAGS = Set.of("EXT-X-KEY", "EXT-X-MAP", "EXT-X-MEDIA",
             "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY");
@@ -55,12 +56,15 @@ public class ExtractorHLS extends ContentExtractor {
 
     @Override
     protected boolean shouldExtract(CrawlURI curi) {
-        String type = curi.getContentType();
-        if (type != null && MIME_TYPES.contains(type.split(";", 2)[0].trim().toLowerCase(Locale.ROOT))) {
+        if (MIME_TYPES.stream().anyMatch(curi::hasContentType)) {
             return true;
         }
         try {
-            String path = curi.getUURI().getPath().toLowerCase(Locale.ROOT);
+            String path = curi.getUURI().getPath();
+            if (path == null) {
+                return false;
+            }
+            path = path.toLowerCase(Locale.ROOT);
             return path.endsWith(".m3u8") || path.endsWith(".m3u");
         } catch (URIException e) {
             return false;
