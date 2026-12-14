@@ -25,11 +25,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.io.input.BoundedInputStream;
 import org.archive.modules.CrawlURI;
@@ -48,8 +50,13 @@ public class ExtractorHLS extends ContentExtractor {
     private static final Logger LOGGER = Logger.getLogger(ExtractorHLS.class.getName());
     private static final List<String> MIME_TYPES = List.of("application/vnd.apple.mpegurl",
             "audio/mpegurl", "application/x-mpegurl", "audio/x-mpegurl");
-    private static final Set<String> URI_TAGS = Set.of("EXT-X-KEY", "EXT-X-MAP", "EXT-X-MEDIA",
-            "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY");
+    static final LinkContext URI_LINE = new LinkContext.SimpleLinkContext("URI");
+    /** Tags with a URI attribute, and the link context of each. */
+    private static final Map<String, LinkContext> URI_TAGS = Stream.of("EXT-X-KEY",
+                    "EXT-X-MAP", "EXT-X-MEDIA", "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA",
+                    "EXT-X-SESSION-KEY")
+            .collect(Collectors.toUnmodifiableMap(tag -> tag,
+                    tag -> new LinkContext.SimpleLinkContext(tag + ":URI")));
     // Match contiguous attributes so URI-like text inside another quoted value
     // cannot be mistaken for a URI attribute. Quoted values can contain commas.
     private static final Pattern ATTRIBUTE = Pattern.compile(
@@ -127,13 +134,13 @@ public class ExtractorHLS extends ContentExtractor {
             return;
         }
         if (!line.startsWith("#")) {
-            extractLink(curi, line, "uri");
+            extractLink(curi, line, URI_LINE);
         } else {
             int colon = line.indexOf(':');
             if (colon > 0) {
-                String tag = line.substring(1, colon);
-                if (URI_TAGS.contains(tag)) {
-                    extractLink(curi, uriAttribute(line.substring(colon + 1)), tag + "/URI");
+                LinkContext context = URI_TAGS.get(line.substring(1, colon));
+                if (context != null) {
+                    extractLink(curi, uriAttribute(line.substring(colon + 1)), context);
                 }
             }
         }
@@ -152,7 +159,7 @@ public class ExtractorHLS extends ContentExtractor {
         return end == attributes.length() ? uri : null;
     }
 
-    private void extractLink(CrawlURI curi, String candidate, String context) {
+    private void extractLink(CrawlURI curi, String candidate, LinkContext context) {
         // Variable substitution belongs to newer HLS versions. Do not crawl
         // unresolved templates as literal URLs.
         if (candidate == null || candidate.isBlank() || candidate.contains("{$")) {
@@ -164,8 +171,8 @@ public class ExtractorHLS extends ContentExtractor {
                     && !"https".equalsIgnoreCase(destination.getScheme())) {
                 return;
             }
-            if (addRelativeToBase(curi, getExtractorParameters().getMaxOutlinks(), destination.toString(),
-                    HTMLLinkContext.get("hls/" + context), Hop.EMBED) != null) {
+            if (addRelativeToBase(curi, getExtractorParameters().getMaxOutlinks(),
+                    destination.toString(), context, Hop.EMBED) != null) {
                 numberOfLinksExtracted.incrementAndGet();
             }
         } catch (URIException e) {

@@ -62,8 +62,10 @@ public class ExtractorHLSTest extends ContentExtractorTestBase {
         extractor.process(curi);
         assertEquals(Set.of("https://cdn.example.org/keys/key", "https://cdn.example.org/video/init.mp4",
                 "https://cdn.example.org/video/segments/one", "https://other.example.org/two.ts?token=123"), urls(curi));
-        assertTrue(curi.getOutLinks().stream().allMatch(link -> link.getPathFromSeed().endsWith("E")
-                && link.getViaContext().toString().startsWith("hls/")));
+        assertTrue(curi.getOutLinks().stream()
+                .allMatch(link -> link.getPathFromSeed().endsWith("E")));
+        assertEquals(Set.of("URI", "EXT-X-KEY:URI", "EXT-X-MAP:URI"), curi.getOutLinks().stream()
+                .map(link -> link.getViaContext().toString()).collect(Collectors.toSet()));
         assertTrue(curi.hasBeenLinkExtracted());
         assertNoSideEffects(curi);
     }
