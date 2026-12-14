@@ -176,6 +176,11 @@ IdenticalDigestDecideRule
 
 .. bean-doc:: org.archive.modules.deciderules.recrawl.IdenticalDigestDecideRule
 
+IpAddressRangeDecideRule
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.deciderules.IpAddressRangeDecideRule
+
 IpAddressSetDecideRule
 ~~~~~~~~~~~~~~~~~~~~~~
 
