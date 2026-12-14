@@ -40,10 +40,25 @@ import org.archive.net.UURIFactory;
 import org.archive.url.URIException;
 
 /**
- * Extracts resources from RFC 8216 HTTP Live Streaming playlists. URI lines
- * identify segments or nested playlists; URI attributes identify keys,
- * initialization sections, alternate renditions and session data. All links
- * resolve against the fetched playlist and are treated as embedded resources.
+ * Extracts the media segment URLs from HTTP Live Streaming (HLS) playlists, so that the audio
+ * and video of HLS streams can be archived and replayed.
+ *
+ * <p>Handles responses with the content types {@code application/vnd.apple.mpegurl},
+ * {@code application/x-mpegurl}, {@code audio/mpegurl} and {@code audio/x-mpegurl}, and
+ * responses for URLs ending in {@code .m3u8} or {@code .m3u}. Only responses starting with the
+ * {@code #EXTM3U} header are treated as playlists, so other documents are left for later
+ * extractors. Plain M3U playlists with this header, such as those of internet radio stations,
+ * are handled too.
+ *
+ * <p>Extracts as embedded links the media segments and nested playlists listed in the
+ * playlist, and the {@code URI} attribute of the {@code EXT-X-KEY}, {@code EXT-X-MAP},
+ * {@code EXT-X-MEDIA}, {@code EXT-X-I-FRAME-STREAM-INF}, {@code EXT-X-SESSION-DATA} and
+ * {@code EXT-X-SESSION-KEY} tags. A multivariant playlist lists every rendition of a stream,
+ * such as each resolution or bitrate, and all of them are extracted. The {@code maxOutlinks}
+ * limit of the crawl's extractor parameters applies to each playlist.
+ *
+ * <p>Live playlists are extracted as they were when fetched; they are not refetched to find
+ * new segments. URLs containing variable references such as {@code {$name}} are skipped.
  */
 public class ExtractorHLS extends ContentExtractor {
     private static final long serialVersionUID = 1L;
