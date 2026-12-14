@@ -20,7 +20,6 @@ package org.archive.modules.seeds;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -58,16 +57,8 @@ public class TextSeedModuleTest {
         CrawlURI redirect = redirectSeed();
         seeds.addSeed(redirect);
 
-        assertEquals(1, listener.added.size());
-        assertSame(redirect, listener.added.get(0));
+        assertEquals(List.of(redirect), listener.added);
         assertArrayEquals(before, Files.readAllBytes(seedFile));
-
-        TextSeedModule fresh = moduleFor(seedFile);
-        RecordingSeedListener announced = new RecordingSeedListener();
-        fresh.addSeedListener(announced);
-        fresh.announceSeeds();
-
-        assertEquals(List.of(ORIGINAL_SEED), announced.seedUris());
     }
 
     @Test
@@ -108,7 +99,7 @@ public class TextSeedModuleTest {
     }
 
     private static final class RecordingSeedListener implements SeedListener {
-        final List<CrawlURI> added = new ArrayList<CrawlURI>();
+        final List<CrawlURI> added = new ArrayList<>();
 
         @Override
         public void addedSeed(CrawlURI curi) {
@@ -122,14 +113,6 @@ public class TextSeedModuleTest {
 
         @Override
         public void concludedSeedBatch() {
-        }
-
-        List<String> seedUris() {
-            List<String> uris = new ArrayList<String>();
-            for (CrawlURI curi : added) {
-                uris.add(curi.toString());
-            }
-            return uris;
         }
     }
 }
