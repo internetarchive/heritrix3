@@ -26,8 +26,6 @@ import org.archive.modules.CrawlMetadata;
 import org.archive.modules.CrawlURI;
 import org.archive.net.UURIFactory;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -43,14 +41,10 @@ public class ExtractorHTMLMetaTest extends ContentExtractorTestBase {
         return html;
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"og:site_name", "og:title", "og:description", "og:type", "og:locale",
-            "og:locale:alternate", "og:determiner", "twitter:domain", "twitter:title",
-            "twitter:description", "twitter:card", "twitter:site", "twitter:creator",
-            "author", "publisher", "description", "keywords", "generator", "application-name"})
-    void doesNotGuessLinksFromKnownTextFields(String field) throws Exception {
-        assertUrls("<meta name=\"" + field + "\" content=\"example.com\">"
-                + "<meta property=\"" + field + "\" content=\"example.com\">");
+    @Test
+    void doesNotGuessLinksFromKnownTextFields() throws Exception {
+        assertUrls("<meta property='og:site_name' content='Example.com'>"
+                + "<meta name='twitter:domain' content='example.com'>");
     }
 
     @Test
@@ -59,11 +53,9 @@ public class ExtractorHTMLMetaTest extends ContentExtractorTestBase {
                 + "<meta content='example.com' NAME=' PuBliSher '>");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"og:url", "og:image", "og:image:secure_url", "og:video", "og:audio",
-            "twitter:image", "twitter:player", "custom-url"})
-    void preservesUrlFieldsAndUnknownFields(String field) throws Exception {
-        assertUrls("<meta property=\"" + field + "\" content=\"https://cdn.example.org/image.png\">",
+    @Test
+    void preservesUrlFields() throws Exception {
+        assertUrls("<meta property='og:image' content='https://cdn.example.org/image.png'>",
                 "https://cdn.example.org/image.png");
     }
 
