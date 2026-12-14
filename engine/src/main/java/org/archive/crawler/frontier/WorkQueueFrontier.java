@@ -187,6 +187,14 @@ implements Closeable,
         // URI (remembered at acquire time)
         QueueGroup group = wq.getAcquiredGroup();
         wq.setAcquiredGroup(null);
+        releaseHeldGroup(group, now, delay_ms);
+    }
+
+    /**
+     * Release a previously detached group slot and unpark a waiting member,
+     * if there is one.
+     */
+    protected void releaseHeldGroup(QueueGroup group, long now, long delay_ms) {
         if (group != null) {
             group.release(now, delay_ms);
             unparkOne(group, now);
@@ -261,6 +269,46 @@ implements Closeable,
             total += group.getWaitingCount();
         }
         return total;
+    }
+
+    /**
+     * Recompute a queue group's active slot count from the queues currently
+     * in process, then wake parked members into any free slots.
+     *
+     * @param groupName the configured group name
+     * @return the new active count, or -1 if the group is unknown
+     */
+    public int resetQueueGroupGate(String groupName) {
+        if (queueGroupManager == null) {
+            return -1;
+        }
+        QueueGroup group = queueGroupManager.findGroupByName(groupName);
+        if (group == null) {
+            return -1;
+        }
+
+        int previous;
+        int active;
+        synchronized (group) {
+            int held = 0;
+            for (WorkQueue queue : inProcessQueues) {
+                if (queue.getAcquiredGroup() == group) {
+                    held++;
+                }
+            }
+            previous = group.resetActiveCount(held);
+            active = group.getActiveCount();
+        }
+
+        logger.warning("reset queue group " + group.getName()
+                + " activeCount from " + previous + " to " + active);
+        int free = Math.max(0, group.getMaxParallelInGroup() - active);
+        for (int i = 0; i < free; i++) {
+            if (!unparkOne(group, System.currentTimeMillis())) {
+                break;
+            }
+        }
+        return active;
     }
 
     {
@@ -900,7 +948,14 @@ implements Closeable,
                                 readyQ.setAcquiredGroup(group);
                             }
                         }
-                        noteAboutToEmit(curi, readyQ);
+                        try {
+                            noteAboutToEmit(curi, readyQ);
+                        } catch (RuntimeException | Error e) {
+                            QueueGroup heldGroup = readyQ.getAcquiredGroup();
+                            readyQ.setAcquiredGroup(null);
+                            releaseHeldGroup(heldGroup, System.currentTimeMillis(), 0);
+                            throw e;
+                        }
                         return curi;
                     }
                     // URI's assigned queue has changed since it
@@ -1155,94 +1210,112 @@ implements Closeable,
 //        assert Thread.currentThread() == managerThread;
         
         long now = System.currentTimeMillis();
-
-        curi.incrementFetchAttempts();
-        logNonfatalErrors(curi);
-        
         WorkQueue wq = (WorkQueue) curi.getHolder();
-        synchronized (wq) {
+        QueueGroup heldGroup = null;
+        long groupDelay = 0;
+        boolean completed = false;
+        try {
+            synchronized (wq) {
+                heldGroup = wq.getAcquiredGroup();
+                wq.setAcquiredGroup(null);
 
-            // always refresh budgeting values from current curi
-            // (whose overlay settings should be active here)
-            wq.setSessionBudget(getBalanceReplenishAmount());
-            wq.setTotalBudget(getQueueTotalBudget());
+                curi.incrementFetchAttempts();
+                logNonfatalErrors(curi);
 
-            if ((wq.peek(this) != curi)) throw new AssertionError("unexpected peek " + wq);
+                // always refresh budgeting values from current curi
+                // (whose overlay settings should be active here)
+                wq.setSessionBudget(getBalanceReplenishAmount());
+                wq.setTotalBudget(getQueueTotalBudget());
 
-            int holderCost = curi.getHolderCost();
+                if ((wq.peek(this) != curi)) throw new AssertionError("unexpected peek " + wq);
 
-            if (needsReenqueuing(curi)) {
-                // codes/errors which don't consume the URI, leaving it atop
+                int holderCost = curi.getHolderCost();
+
+                if (needsReenqueuing(curi)) {
+                    // codes/errors which don't consume the URI, leaving it atop
+                    // queue
+                    if (curi.getFetchStatus() != S_DEFERRED) {
+                        wq.expend(holderCost); // all retries but DEFERRED cost
+                    }
+                    long delay_ms = retryDelayFor(curi) * 1000;
+                    curi.processingCleanup(); // lose state that shouldn't burden
+                                              // retry
+                    wq.unpeek(curi);
+                    wq.update(this, curi); // rewrite any changes
+                    groupDelay = 0;
+                    handleQueue(wq, curi.includesRetireDirective(), now, delay_ms);
+                    appCtx.publishEvent(new CrawlURIDispositionEvent(this, curi,
+                            DEFERRED_FOR_RETRY));
+                    doJournalReenqueued(curi);
+                    wq.makeDirty();
+                    completed = true;
+                    return; // no further dequeueing, logging, rescheduling to occur
+                }
+
+                // Curi will definitely be disposed of without retry, so remove from
                 // queue
-                if (curi.getFetchStatus() != S_DEFERRED) {
-                    wq.expend(holderCost); // all retries but DEFERRED cost
+                wq.dequeue(this, curi);
+                decrementQueuedCount(1);
+                largestQueues.update(wq.getClassKey(), wq.getCount());
+                log(curi);
+
+                if (curi.isSuccess()) {
+                    // codes deemed 'success'
+                    incrementSucceededFetchCount();
+                    totalProcessedBytes.addAndGet(curi.getRecordedSize());
+                    appCtx.publishEvent(
+                            new CrawlURIDispositionEvent(this, curi, SUCCEEDED));
+                    doJournalFinishedSuccess(curi);
+
+                } else if (isDisregarded(curi)) {
+                    // codes meaning 'undo' (even though the URI was enqueued,
+                    // we now want to disregard it from normal success/failure
+                    // tallies)
+                    // (eg robots-excluded, operator-changed-scope, etc)
+                    incrementDisregardedUriCount();
+                    appCtx.publishEvent(
+                            new CrawlURIDispositionEvent(this, curi, DISREGARDED));
+                    holderCost = 0; // no charge for disregarded URIs
+                    // TODO: consider reinstating forget-URI capability, so URI
+                    // could be
+                    // re-enqueued if discovered again
+                    doJournalDisregarded(curi);
+
+                } else {
+                    // codes meaning 'failure'
+                    incrementFailedFetchCount();
+                    appCtx.publishEvent(
+                            new CrawlURIDispositionEvent(this, curi, FAILED));
+                    // if exception, also send to crawlErrors
+                    if (curi.getFetchStatus() == S_RUNTIME_EXCEPTION) {
+                        Object[] array = { curi };
+                        loggerModule.getRuntimeErrors().log(Level.WARNING,
+                                curi.getUURI().toString(), array);
+                    }
+                    // charge queue any extra error penalty
+                    wq.noteError(getErrorPenaltyAmount());
+                    doJournalFinishedFailure(curi);
+
                 }
-                long delay_ms = retryDelayFor(curi) * 1000;
-                curi.processingCleanup(); // lose state that shouldn't burden
-                                          // retry
-                wq.unpeek(curi);
-                wq.update(this, curi); // rewrite any changes
-                releaseGroup(wq, now, 0);
-                handleQueue(wq, curi.includesRetireDirective(), now, delay_ms);
-                appCtx.publishEvent(new CrawlURIDispositionEvent(this, curi,
-                        DEFERRED_FOR_RETRY));
-                doJournalReenqueued(curi);
+
+                wq.expend(holderCost); // successes & failures charge cost to queue
+
+                long delay_ms = curi.getPolitenessDelay();
+                groupDelay = delay_ms;
+                handleQueue(wq,curi.includesRetireDirective(),now,delay_ms);
                 wq.makeDirty();
-                return; // no further dequeueing, logging, rescheduling to occur
+                completed = true;
             }
-
-            // Curi will definitely be disposed of without retry, so remove from
-            // queue
-            wq.dequeue(this, curi);
-            decrementQueuedCount(1);
-            largestQueues.update(wq.getClassKey(), wq.getCount());
-            log(curi);
-
-            if (curi.isSuccess()) {
-                // codes deemed 'success'
-                incrementSucceededFetchCount();
-                totalProcessedBytes.addAndGet(curi.getRecordedSize());
-                appCtx.publishEvent(
-                        new CrawlURIDispositionEvent(this, curi, SUCCEEDED));
-                doJournalFinishedSuccess(curi);
-
-            } else if (isDisregarded(curi)) {
-                // codes meaning 'undo' (even though URI was enqueued,
-                // we now want to disregard it from normal success/failure
-                // tallies)
-                // (eg robots-excluded, operator-changed-scope, etc)
-                incrementDisregardedUriCount();
-                appCtx.publishEvent(
-                        new CrawlURIDispositionEvent(this, curi, DISREGARDED));
-                holderCost = 0; // no charge for disregarded URIs
-                // TODO: consider reinstating forget-URI capability, so URI
-                // could be
-                // re-enqueued if discovered again
-                doJournalDisregarded(curi);
-
-            } else {
-                // codes meaning 'failure'
-                incrementFailedFetchCount();
-                appCtx.publishEvent(
-                        new CrawlURIDispositionEvent(this, curi, FAILED));
-                // if exception, also send to crawlErrors
-                if (curi.getFetchStatus() == S_RUNTIME_EXCEPTION) {
-                    Object[] array = { curi };
-                    loggerModule.getRuntimeErrors().log(Level.WARNING,
-                            curi.getUURI().toString(), array);
+        } finally {
+            try {
+                if (heldGroup != null && !completed) {
+                    logger.warning("releasing slot of group " + heldGroup.getName()
+                            + " after failure finishing queue " + wq.getClassKey()
+                            + " for " + curi);
                 }
-                // charge queue any extra error penalty
-                wq.noteError(getErrorPenaltyAmount());
-                doJournalFinishedFailure(curi);
-
+            } finally {
+                releaseHeldGroup(heldGroup, now, groupDelay);
             }
-
-            wq.expend(holderCost); // successes & failures charge cost to queue
-
-            long delay_ms = curi.getPolitenessDelay();
-            releaseGroup(wq, now, delay_ms);
-            handleQueue(wq,curi.includesRetireDirective(),now,delay_ms);
-            wq.makeDirty();
         }
         
         if(curi.getRescheduleTime()>0) {

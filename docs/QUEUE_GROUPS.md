@@ -380,6 +380,29 @@ println mgr.removeSurtMember("europa_eu_sites", "eu,europa,data,")
 For `removeRegexMember`, pass exactly the same pattern string as the one that was
 declared (e.g. `.*\.europa\.eu`).
 
+### Reset a stuck group gate
+
+If a group is unexpectedly stuck, the scripting console can recompute its held
+slot count and return parked queues to circulation up to the number of free
+slots:
+
+```groovy
+def frontier = appCtx.getBean("frontier")
+println frontier.resetQueueGroupGate("europa_eu_sites")
+```
+
+The method returns the new `activeCount`, or `-1` if the group is unknown or no
+`queueGroups` bean is configured. It logs the old and new values at `WARNING`
+level.
+
+In normal operation, `processFinish` detaches the held group from the queue and
+releases the slot in a `finally` block, even if finishing throws; an exception
+in `noteAboutToEmit` also rolls back the acquisition. This command is a manual
+recovery mechanism, not periodic reconciliation. If it overlaps a finish that
+has detached its group but has not yet run its `finally`, the count can be
+temporarily low. Concurrency may therefore temporarily exceed the configured
+limit until those in-progress finishes release their slots.
+
 ### What happens when a member is removed
 
 What is removed is a **matcher**, so every queue that matched it (and no other
@@ -395,10 +418,10 @@ matcher of the group) leaves the group:
    never waits for a queue that has left the group. Queues that still match
    another matcher of the group are kept.
 3. **Queue currently in process** — it keeps the shared slot it acquired. When
-   its URI finishes, `releaseGroup()` releases **the group it actually
-   acquired**, not the one it now resolves to, so the group's `activeCount`
-   never leaks and never goes out of sync, and the shared cool-down is armed as
-   usual for that last fetch.
+   its URI finishes, `processFinish` releases **the group it actually
+   acquired**, not the one it now resolves to, from a `finally` block even if
+   finishing throws; the shared cool-down is armed as usual for that last
+   fetch.
 4. **Queue parked on the group's waiting list** — it is not lost: the existing
    mechanisms (`unparkOne()` on the next slot release, and the
    `wakeParkedGroupQueues()` safety net run by `wakeQueues()`) pop it from the

@@ -378,6 +378,12 @@ public class QueueGroup implements Serializable {
         return activeCount;
     }
 
+    public synchronized int resetActiveCount(int count) {
+        int previous = activeCount;
+        activeCount = Math.max(0, count);
+        return previous;
+    }
+
     /**
      * @return the number of member queues currently parked on this group's
      *         waiting list (see {@link #park(String)}).
