@@ -78,6 +78,16 @@ public class ExtractorWebManifestTest extends ContentExtractorTestBase {
         assertNoSideEffects(curi);
     }
 
+    @Test
+    void leavesOversizedManifestsForOtherExtractors() throws Exception {
+        String name = "x".repeat((int) ExtractorWebManifest.MAX_SIZE);
+        CrawlURI curi = manifest("application/manifest+json",
+                "{\"start_url\": \"/\", \"name\": \"" + name + "\"}");
+        extractor.process(curi);
+        assertFalse(curi.hasBeenLinkExtracted());
+        assertTrue(curi.getOutLinks().isEmpty());
+    }
+
     private CrawlURI manifest(String contentType, String content) throws Exception {
         return manifest(contentType, content, LinkContext.EMBED_MISC);
     }

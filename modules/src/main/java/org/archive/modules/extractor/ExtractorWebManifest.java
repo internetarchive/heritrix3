@@ -14,9 +14,12 @@ import java.io.InputStream;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.archive.modules.CrawlURI;
 import org.archive.net.UURI;
 import org.archive.net.UURIFactory;
@@ -29,13 +32,18 @@ import org.archive.url.URIException;
  * <p>Handles responses with the content type {@code application/manifest+json} and responses
  * linked from an HTML {@code <link rel="manifest">} element. Place it before
  * {@link ExtractorJS} so that other manifest fields, such as the app name, aren't mistaken for
- * links.
+ * links. Manifests larger than 1 MiB are left for other extractors.
  */
 public class ExtractorWebManifest extends ContentExtractor {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = Logger.getLogger(ExtractorWebManifest.class.getName());
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    static final long MAX_SIZE = 1024 * 1024;
+    private static final ObjectMapper MAPPER = JsonMapper.builder(JsonFactory.builder()
+                    .streamReadConstraints(StreamReadConstraints.builder()
+                            .maxDocumentLength(MAX_SIZE).build())
+                    .build())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     @Override
     protected boolean shouldExtract(CrawlURI curi) {
