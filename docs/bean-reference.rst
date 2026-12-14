@@ -550,6 +550,11 @@ ExtractorURI
 
 .. bean-doc:: org.archive.modules.extractor.ExtractorURI
 
+ExtractorWebManifest
+~~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.extractor.ExtractorWebManifest
+
 ExtractorXML
 ~~~~~~~~~~~~
 
