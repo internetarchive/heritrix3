@@ -11,7 +11,6 @@ package org.archive.modules.extractor;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -24,11 +23,13 @@ import org.archive.net.UURIFactory;
 import org.archive.url.URIException;
 
 /**
- * Extracts start URLs, shortcut URLs, icons and screenshots from web application
- * manifests. Relative URLs use the manifest URL, not the page that linked to it.
- * Recognizes application/manifest+json, .webmanifest and HTML manifest links.
- * Run before generic JSON or JavaScript extraction to avoid treating names,
- * identity URLs and scope declarations as crawl targets.
+ * Extracts links from web app manifests: the start URL and shortcut URLs as navigation links,
+ * and icons and screenshots as embedded links.
+ *
+ * <p>Handles responses with the content type {@code application/manifest+json} and responses
+ * linked from an HTML {@code <link rel="manifest">} element. Place it before
+ * {@link ExtractorJS} so that other manifest fields, such as the app name, aren't mistaken for
+ * links.
  */
 public class ExtractorWebManifest extends ContentExtractor {
     private static final long serialVersionUID = 1L;
@@ -38,20 +39,9 @@ public class ExtractorWebManifest extends ContentExtractor {
 
     @Override
     protected boolean shouldExtract(CrawlURI curi) {
-        if (curi.getViaContext() != null && curi.getViaContext().toString()
-                .equals("link[rel='manifest']/@href")) {
-            return true;
-        }
-        String contentType = curi.getContentType();
-        if (contentType != null && contentType.split(";", 2)[0].trim()
-                .equalsIgnoreCase("application/manifest+json")) {
-            return true;
-        }
-        try {
-            return curi.getUURI().getPath().toLowerCase(Locale.ROOT).endsWith(".webmanifest");
-        } catch (URIException e) {
-            return false;
-        }
+        LinkContext via = curi.getViaContext();
+        return curi.hasContentType("application/manifest+json")
+                || (via != null && "link[rel='manifest']/@href".equals(via.toString()));
     }
 
     @Override
