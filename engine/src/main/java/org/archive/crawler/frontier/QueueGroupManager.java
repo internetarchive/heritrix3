@@ -467,10 +467,10 @@ public class QueueGroupManager implements Serializable {
     public synchronized boolean addExclusionByHost(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null || value.isEmpty()
-                || g.getExcludeByHost().contains(value)) {
+                || g.getExcludeGroupMembersByHost().contains(value)) {
             return false;
         }
-        g.getExcludeByHost().add(value);
+        g.getExcludeGroupMembersByHost().add(value);
         afterExclusionAdded(g);
         return true;
     }
@@ -487,12 +487,12 @@ public class QueueGroupManager implements Serializable {
         if (g == null || value == null || value.isEmpty()) {
             return false;
         }
-        for (Pattern existing : g.getExcludeByRegex()) {
+        for (Pattern existing : g.getExcludeGroupMembersByRegex()) {
             if (existing.pattern().equals(value)) {
                 return false;
             }
         }
-        g.getExcludeByRegex().add(Pattern.compile(value));
+        g.getExcludeGroupMembersByRegex().add(Pattern.compile(value));
         afterExclusionAdded(g);
         return true;
     }
@@ -512,10 +512,10 @@ public class QueueGroupManager implements Serializable {
     public synchronized boolean addExclusionBySurt(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || QueueGroup.normalizeSurt(value) == null
-                || g.getExcludeBySurt().contains(value)) {
+                || g.getExcludeGroupMembersBySurt().contains(value)) {
             return false;
         }
-        g.getExcludeBySurt().add(value);
+        g.getExcludeGroupMembersBySurt().add(value);
         afterExclusionAdded(g);
         return true;
     }
@@ -529,7 +529,7 @@ public class QueueGroupManager implements Serializable {
      */
     public synchronized boolean removeExclusionByHost(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
-        if (g == null || value == null || !g.getExcludeByHost().remove(value)) {
+        if (g == null || value == null || !g.getExcludeGroupMembersByHost().remove(value)) {
             return false;
         }
         evict(key -> g.matchesHost(value, key));
@@ -547,7 +547,7 @@ public class QueueGroupManager implements Serializable {
             return false;
         }
         List<Pattern> lifted = new ArrayList<Pattern>();
-        for (Pattern p : g.getExcludeByRegex()) {
+        for (Pattern p : g.getExcludeGroupMembersByRegex()) {
             if (value.equals(p.pattern())) {
                 lifted.add(p);
             }
@@ -555,7 +555,7 @@ public class QueueGroupManager implements Serializable {
         if (lifted.isEmpty()) {
             return false;
         }
-        g.getExcludeByRegex().removeAll(lifted);
+        g.getExcludeGroupMembersByRegex().removeAll(lifted);
         evict(key -> {
             for (Pattern p : lifted) {
                 if (g.matchesRegex(p, key)) {
@@ -575,7 +575,7 @@ public class QueueGroupManager implements Serializable {
      */
     public synchronized boolean removeExclusionBySurt(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
-        if (g == null || value == null || !g.getExcludeBySurt().remove(value)) {
+        if (g == null || value == null || !g.getExcludeGroupMembersBySurt().remove(value)) {
             return false;
         }
         evict(key -> g.matchesSurt(value, key));

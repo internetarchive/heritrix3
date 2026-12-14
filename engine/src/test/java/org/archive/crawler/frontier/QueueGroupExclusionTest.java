@@ -122,7 +122,7 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void excludeByRegexCoversSubDomains() {
+    public void excludeGroupMembersByRegexCoversSubDomains() {
         assertTrue(mgr.addExclusionByRegex("europe", "(.*\\.)?france\\.europe\\.org"));
 
         assertNull(mgr.groupFor("france.europe.org#443"));
@@ -131,7 +131,7 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void excludeBySurtTakesSurtSyntax() {
+    public void excludeGroupMembersBySurtTakesSurtSyntax() {
         assertTrue(mgr.addExclusionBySurt("europe", "(org,europe,france,"));
 
         // host, port variants, sub-queues and sub-domains
@@ -145,11 +145,11 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void excludeBySurtAcceptsSchemeAndParenthesisForms() {
+    public void excludeGroupMembersBySurtAcceptsSchemeAndParenthesisForms() {
         for (String surt : new String[] {"org,europe,france,", "(org,europe,france,",
                 "http://(org,europe,france,", "https://(org,europe,france,"}) {
             QueueGroup g = new QueueGroup("g");
-            g.setExcludeBySurt(Arrays.asList(surt));
+            g.setExcludeGroupMembersBySurt(Arrays.asList(surt));
             assertTrue(g.isExcluded("france.europe.org#443"), surt);
             assertTrue(g.isExcluded("api.france.europe.org"), surt);
             assertFalse(g.isExcluded("spain.europe.org#443"), surt);
@@ -157,7 +157,7 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void excludeBySurtClosingParenthesisMeansExactHost() {
+    public void excludeGroupMembersBySurtClosingParenthesisMeansExactHost() {
         assertTrue(mgr.addExclusionBySurt("europe", "http://(org,europe,france,)"));
 
         assertNull(mgr.groupFor("france.europe.org"));
@@ -168,25 +168,25 @@ public class QueueGroupExclusionTest {
     }
 
     @Test
-    public void excludeBySurtOnAParentDomainCoversTheWholeDomain() {
+    public void excludeGroupMembersBySurtOnAParentDomainCoversTheWholeDomain() {
         assertTrue(mgr.addExclusionBySurt("europe", "(org,europe,"));
         assertNull(mgr.groupFor("france.europe.org#443"));
         assertNull(mgr.groupFor("spain.europe.org#443"));
     }
 
     @Test
-    public void excludeBySurtIsCaseInsensitiveOnTheHost() {
+    public void excludeGroupMembersBySurtIsCaseInsensitiveOnTheHost() {
         assertTrue(mgr.addExclusionBySurt("europe", "(ORG,Europe,France,"));
         assertNull(mgr.groupFor("france.europe.org#443"));
         assertNull(mgr.groupFor("France.Europe.ORG#443"));
     }
 
     @Test
-    public void excludeBySurtRefusesAnEmptySurt() {
+    public void excludeGroupMembersBySurtRefusesAnEmptySurt() {
         assertFalse(mgr.addExclusionBySurt("europe", "()"));
         assertFalse(mgr.addExclusionBySurt("europe", "http://("));
         assertFalse(mgr.addExclusionBySurt("europe", "  "));
-        assertTrue(group.getExcludeBySurt().isEmpty());
+        assertTrue(group.getExcludeGroupMembersBySurt().isEmpty());
     }
 
     @Test
@@ -234,7 +234,7 @@ public class QueueGroupExclusionTest {
         assertNull(mgr.groupFor(a));
         assertSame(ruleGroup, mgr.groupFor(b));
         assertEquals(Arrays.asList("b.example.net#443"), ruleGroup.memberKeys());
-        assertEquals(Arrays.asList("a.example.net"), ruleGroup.getExcludeByHost());
+        assertEquals(Arrays.asList("a.example.net"), ruleGroup.getExcludeGroupMembersByHost());
 
         assertTrue(mgr.removeExclusionByHost("regle", "a.example.net"));
 
@@ -322,9 +322,9 @@ public class QueueGroupExclusionTest {
         assertFalse(mgr.addExclusionByRegex("europe", "x.*"));
         assertTrue(mgr.addExclusionBySurt("europe", "fr,"));
         assertFalse(mgr.addExclusionBySurt("europe", "fr,"));
-        assertEquals(1, group.getExcludeByHost().size());
-        assertEquals(1, group.getExcludeByRegex().size());
-        assertEquals(1, group.getExcludeBySurt().size());
+        assertEquals(1, group.getExcludeGroupMembersByHost().size());
+        assertEquals(1, group.getExcludeGroupMembersByRegex().size());
+        assertEquals(1, group.getExcludeGroupMembersBySurt().size());
 
         assertFalse(mgr.addExclusionByHost("unknown", "a.fr"));
         assertFalse(mgr.addExclusionByHost("europe", null));
@@ -336,22 +336,22 @@ public class QueueGroupExclusionTest {
 
     @Test
     public void settersDropDuplicatesFromConfiguration() {
-        group.setExcludeByHost(Arrays.asList("a.fr", "b.fr", "a.fr"));
-        assertEquals(Arrays.asList("a.fr", "b.fr"), group.getExcludeByHost());
-        group.setExcludeBySurt(Arrays.asList("fr,a,", "fr,a,"));
-        assertEquals(1, group.getExcludeBySurt().size());
-        group.setExcludeByRegex(Arrays.asList(
+        group.setExcludeGroupMembersByHost(Arrays.asList("a.fr", "b.fr", "a.fr"));
+        assertEquals(Arrays.asList("a.fr", "b.fr"), group.getExcludeGroupMembersByHost());
+        group.setExcludeGroupMembersBySurt(Arrays.asList("fr,a,", "fr,a,"));
+        assertEquals(1, group.getExcludeGroupMembersBySurt().size());
+        group.setExcludeGroupMembersByRegex(Arrays.asList(
                 Pattern.compile("a.*"), Pattern.compile("a.*")));
-        assertEquals(1, group.getExcludeByRegex().size());
-        group.setExcludeByHost(null);
-        assertTrue(group.getExcludeByHost().isEmpty());
+        assertEquals(1, group.getExcludeGroupMembersByRegex().size());
+        group.setExcludeGroupMembersByHost(null);
+        assertTrue(group.getExcludeGroupMembersByHost().isEmpty());
     }
 
     @Test
     public void exclusionsFromConfigurationApplyAtOnce() {
         QueueGroup configured = new QueueGroup("configured");
         configured.setGroupMembersByRegex(Arrays.asList(Pattern.compile(INCLUDE_REGEX)));
-        configured.setExcludeByHost(Arrays.asList("france.europe.org"));
+        configured.setExcludeGroupMembersByHost(Arrays.asList("france.europe.org"));
         assertTrue(configured.matches("spain.europe.org#443"));
         assertFalse(configured.matches("france.europe.org#443"));
         assertTrue(configured.isExcluded("france.europe.org"));
@@ -364,7 +364,7 @@ public class QueueGroupExclusionTest {
         assertTrue(mgr.addMemberByHost("europe", "extra.org"));
         assertSame(group, mgr.groupFor("extra.org#443"));
         assertNull(mgr.groupFor("france.europe.org#443"));
-        assertEquals(Arrays.asList("france.europe.org"), group.getExcludeByHost());
+        assertEquals(Arrays.asList("france.europe.org"), group.getExcludeGroupMembersByHost());
     }
 
     private static MatchesRegexDecideRule rule(String regex) {

@@ -1649,9 +1649,9 @@ implements Closeable,
             writer.print("   cooldown remaining (ms): ");
             writer.print(cooldownRemaining);
             writer.print("\n");
-            appendExclusionList(writer, "host", group.getExcludeByHost());
-            appendExclusionList(writer, "regex", group.getExcludeByRegex());
-            appendExclusionList(writer, "surt", group.getExcludeBySurt());
+            appendExclusionList(writer, "host", group.getExcludeGroupMembersByHost());
+            appendExclusionList(writer, "regex", group.getExcludeGroupMembersByRegex());
+            appendExclusionList(writer, "surt", group.getExcludeGroupMembersBySurt());
             appendExclusionList(writer, "name", group.getExcludeByName());
             writer.print("   discovered queues (");
             writer.print(discovered.size());

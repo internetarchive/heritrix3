@@ -610,4 +610,30 @@ public class QueueGroupTest {
         assertTrue(g.canProceed(now));
         assertNull(g.pollWaiting());
     }
+
+    @Test
+    public void testExcludeGroupMembersBySurtProperty() {
+        QueueGroup g = new QueueGroup("overblog-data");
+        g.setGroupMembersBySurt(Arrays.asList("http://(com,over-blog,"));
+        g.setExcludeGroupMembersBySurt(Arrays.asList("http://(com,over-blog,assets,"));
+
+        assertTrue(g.matches("foo.over-blog.com#80"));
+        assertTrue(g.matches("com,over-blog,foo,"));
+        assertFalse(g.matches("assets.over-blog.com#80"));
+        assertFalse(g.matches("com,over-blog,assets,"));
+        assertEquals(Arrays.asList("http://(com,over-blog,assets,"),
+                g.getExcludeGroupMembersBySurt());
+    }
+
+    @Test
+    public void testExcludeGroupMembersByHostAndRegexProperties() {
+        QueueGroup g = new QueueGroup("g");
+        g.setGroupMembersByRegex(Arrays.asList(Pattern.compile(".*\\.example\\.org")));
+        g.setExcludeGroupMembersByHost(Arrays.asList("static.example.org"));
+        g.setExcludeGroupMembersByRegex(Arrays.asList(Pattern.compile("img\\d+\\.example\\.org")));
+
+        assertTrue(g.matches("www.example.org#80"));
+        assertFalse(g.matches("static.example.org#80"));
+        assertFalse(g.matches("img3.example.org#80"));
+    }
 }

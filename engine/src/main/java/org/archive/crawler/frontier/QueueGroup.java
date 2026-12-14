@@ -81,8 +81,8 @@ import org.archive.modules.deciderules.DecideRule;
  *       classKey-only lookups keep returning the same group.</li>
  * </ul>
  *
- * <p><b>Exclusions:</b> three further lists ({@link #excludeByHost},
- * {@link #excludeByRegex}, {@link #excludeBySurt}) <i>veto</i> a queue. Host
+ * <p><b>Exclusions:</b> three further lists ({@link #excludeGroupMembersByHost},
+ * {@link #excludeGroupMembersByRegex}, {@link #excludeGroupMembersBySurt}) <i>veto</i> a queue. Host
  * and regex use the same matching rules as the member lists; the SURT
  * exclusion is written in real SURT syntax (e.g. {@code (org,europe,france,}),
  * see {@link #matchesSurt}. A classKey that matches any
@@ -130,18 +130,18 @@ public class QueueGroup implements Serializable {
      * the key itself, {@code host#port} and {@code host+subqueue}). An
      * excluded classKey is never a member, whatever the member matchers say.
      */
-    protected List<String> excludeByHost =
+    protected List<String> excludeGroupMembersByHost =
             new CopyOnWriteArrayList<String>();
 
     /** Regex exclusions, matched against the host part of the classKey. */
-    protected List<Pattern> excludeByRegex =
+    protected List<Pattern> excludeGroupMembersByRegex =
             new CopyOnWriteArrayList<Pattern>();
 
     /**
      * SURT exclusions in SURT syntax (e.g. {@code (org,europe,france,}),
      * matched against the SURT form of the host of the classKey.
      */
-    protected List<String> excludeBySurt =
+    protected List<String> excludeGroupMembersBySurt =
             new CopyOnWriteArrayList<String>();
 
     /**
@@ -209,14 +209,14 @@ public class QueueGroup implements Serializable {
             throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         // exclusion lists are absent from objects serialized before they existed
-        if (excludeByHost == null) {
-            excludeByHost = new CopyOnWriteArrayList<String>();
+        if (excludeGroupMembersByHost == null) {
+            excludeGroupMembersByHost = new CopyOnWriteArrayList<String>();
         }
-        if (excludeByRegex == null) {
-            excludeByRegex = new CopyOnWriteArrayList<Pattern>();
+        if (excludeGroupMembersByRegex == null) {
+            excludeGroupMembersByRegex = new CopyOnWriteArrayList<Pattern>();
         }
-        if (excludeBySurt == null) {
-            excludeBySurt = new CopyOnWriteArrayList<String>();
+        if (excludeGroupMembersBySurt == null) {
+            excludeGroupMembersBySurt = new CopyOnWriteArrayList<String>();
         }
         if (excludeByName == null) {
             excludeByName = new CopyOnWriteArrayList<String>();
@@ -277,42 +277,42 @@ public class QueueGroup implements Serializable {
                 : new CopyOnWriteArrayList<String>();
     }
 
-    public List<String> getExcludeByHost() {
-        return excludeByHost;
+    public List<String> getExcludeGroupMembersByHost() {
+        return excludeGroupMembersByHost;
     }
 
-    public void setExcludeByHost(List<String> excludeByHost) {
-        this.excludeByHost = (excludeByHost != null)
+    public void setExcludeGroupMembersByHost(List<String> excludeGroupMembersByHost) {
+        this.excludeGroupMembersByHost = (excludeGroupMembersByHost != null)
                 ? new CopyOnWriteArrayList<String>(
-                        new java.util.LinkedHashSet<String>(excludeByHost))
+                        new java.util.LinkedHashSet<String>(excludeGroupMembersByHost))
                 : new CopyOnWriteArrayList<String>();
     }
 
-    public List<Pattern> getExcludeByRegex() {
-        return excludeByRegex;
+    public List<Pattern> getExcludeGroupMembersByRegex() {
+        return excludeGroupMembersByRegex;
     }
 
-    public void setExcludeByRegex(List<Pattern> excludeByRegex) {
+    public void setExcludeGroupMembersByRegex(List<Pattern> excludeGroupMembersByRegex) {
         List<Pattern> unique = new ArrayList<Pattern>();
-        if (excludeByRegex != null) {
+        if (excludeGroupMembersByRegex != null) {
             java.util.Set<String> seen = new java.util.HashSet<String>();
-            for (Pattern p : excludeByRegex) {
+            for (Pattern p : excludeGroupMembersByRegex) {
                 if (p == null || seen.add(p.pattern())) {
                     unique.add(p);
                 }
             }
         }
-        this.excludeByRegex = new CopyOnWriteArrayList<Pattern>(unique);
+        this.excludeGroupMembersByRegex = new CopyOnWriteArrayList<Pattern>(unique);
     }
 
-    public List<String> getExcludeBySurt() {
-        return excludeBySurt;
+    public List<String> getExcludeGroupMembersBySurt() {
+        return excludeGroupMembersBySurt;
     }
 
-    public void setExcludeBySurt(List<String> excludeBySurt) {
-        this.excludeBySurt = (excludeBySurt != null)
+    public void setExcludeGroupMembersBySurt(List<String> excludeGroupMembersBySurt) {
+        this.excludeGroupMembersBySurt = (excludeGroupMembersBySurt != null)
                 ? new CopyOnWriteArrayList<String>(
-                        new java.util.LinkedHashSet<String>(excludeBySurt))
+                        new java.util.LinkedHashSet<String>(excludeGroupMembersBySurt))
                 : new CopyOnWriteArrayList<String>();
     }
 
@@ -536,7 +536,7 @@ public class QueueGroup implements Serializable {
 
     /**
      * SURT matching, shared by {@link #groupMembersBySurt} and {@link
-     * #excludeBySurt}. {@code value} is written in SURT syntax ({@code
+     * #excludeGroupMembersBySurt}. {@code value} is written in SURT syntax ({@code
      * (org,europe,france,}, {@code http://(org,europe,france,)} or {@code
      * org,europe,}); it is compared with the SURT form of the host of the
      * classKey, whether the classKey is a plain host ({@code
@@ -628,22 +628,22 @@ public class QueueGroup implements Serializable {
                 }
             }
         }
-        if (excludeByHost != null) {
-            for (String value : excludeByHost) {
+        if (excludeGroupMembersByHost != null) {
+            for (String value : excludeGroupMembersByHost) {
                 if (matchesHost(value, classKey)) {
                     return true;
                 }
             }
         }
-        if (excludeByRegex != null) {
-            for (Pattern pattern : excludeByRegex) {
+        if (excludeGroupMembersByRegex != null) {
+            for (Pattern pattern : excludeGroupMembersByRegex) {
                 if (matchesRegex(pattern, classKey)) {
                     return true;
                 }
             }
         }
-        if (excludeBySurt != null) {
-            for (String value : excludeBySurt) {
+        if (excludeGroupMembersBySurt != null) {
+            for (String value : excludeGroupMembersBySurt) {
                 if (matchesSurt(value, classKey)) {
                     return true;
                 }
