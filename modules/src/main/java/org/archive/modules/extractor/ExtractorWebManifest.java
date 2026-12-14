@@ -21,8 +21,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.archive.modules.CrawlURI;
-import org.archive.net.UURI;
-import org.archive.net.UURIFactory;
 import org.archive.url.URIException;
 
 /**
@@ -89,20 +87,13 @@ public class ExtractorWebManifest extends ContentExtractor {
         if (!value.isTextual() || value.textValue().isBlank()) {
             return;
         }
-        String candidate = value.textValue().trim();
         try {
-            UURI destination = UURIFactory.getInstance(curi.getUURI(), candidate);
-            if (!"http".equalsIgnoreCase(destination.getScheme())
-                    && !"https".equalsIgnoreCase(destination.getScheme())) {
-                return;
-            }
-            CrawlURI link = addRelativeToBase(curi, getExtractorParameters().getMaxOutlinks(),
-                    destination.toString(), HTMLLinkContext.get("manifest/" + field), hop);
-            if (link != null) {
+            if (addRelativeTo(curi, getExtractorParameters().getMaxOutlinks(), curi.getUURI(),
+                    value.textValue(), HTMLLinkContext.get("manifest/" + field), hop) != null) {
                 numberOfLinksExtracted.incrementAndGet();
             }
         } catch (URIException e) {
-            logUriError(e, curi.getUURI(), candidate);
+            logUriError(e, curi.getUURI(), value.textValue());
         }
     }
 }

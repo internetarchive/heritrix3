@@ -38,7 +38,7 @@ public class ExtractorWebManifestTest extends ContentExtractorTestBase {
                   "id": "/identity",
                   "scope": "/scope/",
                   "start_url": "launch",
-                  "icons": [{"src": "icon.png"}, {"src": "data:image/png;base64,AA=="}],
+                  "icons": [{"src": " icon.png "}, {"src": ""}, {"src": "data:image/png;base64,AA=="}],
                   "screenshots": [{"src": "//images.example.org/screen.png"}],
                   "shortcuts": [{"url": "../compose", "icons": [{"src": "/shortcut.png"}]}]
                 }
