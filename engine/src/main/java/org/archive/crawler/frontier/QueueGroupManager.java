@@ -22,8 +22,10 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -88,10 +90,25 @@ public class QueueGroupManager implements Serializable {
         return groups;
     }
 
-    public void setGroups(List<QueueGroup> groups) {
-        this.groups = new CopyOnWriteArrayList<QueueGroup>(
+    public synchronized void setGroups(List<QueueGroup> groups) {
+        List<QueueGroup> newGroups = new CopyOnWriteArrayList<QueueGroup>(
                 groups != null ? groups : new ArrayList<QueueGroup>());
+        checkUniqueGroupNames(newGroups);
+        this.groups = newGroups;
         clearCache();
+    }
+
+    private static void checkUniqueGroupNames(Iterable<QueueGroup> groups) {
+        Set<String> names = new HashSet<String>();
+        for (QueueGroup group : groups) {
+            if (group == null || group.getName() == null) {
+                continue;
+            }
+            if (!names.add(group.getName())) {
+                throw new IllegalArgumentException("Duplicate QueueGroup name: "
+                        + group.getName());
+            }
+        }
     }
 
     protected ConcurrentHashMap<String, QueueGroup> cache() {
@@ -281,6 +298,9 @@ public class QueueGroupManager implements Serializable {
 
     public synchronized QueueGroup addGroup(QueueGroup group) {
         if (group != null) {
+            List<QueueGroup> newGroups = new ArrayList<QueueGroup>(groups);
+            newGroups.add(group);
+            checkUniqueGroupNames(newGroups);
             groups.add(group);
             clearCache();
         }
