@@ -55,6 +55,13 @@ import static org.eclipse.jetty.http.HttpHeader.ACCEPT_ENCODING;
  * An HTTP proxy server which intercepts TLS and records or replays responses.
  */
 public class MitmProxy {
+    private static final System.Logger logger = System.getLogger(MitmProxy.class.getName());
+    /**
+     * Jetty's default limit of 8 KiB is too small for some sites, mostly because of large
+     * Content-Security-Policy headers. Jetty still starts with an 8 KiB buffer and only uses a
+     * larger one for responses that need it.
+     */
+    static final int MAX_RESPONSE_HEADER_SIZE = 64 * 1024;
     private static final String UPSTREAM_PROXY = MitmProxy.class.getName() + ".upstreamProxy";
     private static final String SERVE_REQUESTED_RANGE =
             MitmProxy.class.getName() + ".serveRequestedRange";
@@ -85,12 +92,22 @@ public class MitmProxy {
                      Collection<String> allowedAddresses) {
         this.requestHandler = requestHandler;
         address = new InetSocketAddress(host, port);
-        server = new Server(address);
+        server = new Server();
+        ServerConnector connector = newConnector();
+        connector.setHost(host);
+        connector.setPort(port);
+        server.addConnector(connector);
         accessHandler.include("127.0.0.0/8", "::1");
         allowedAddresses.forEach(accessHandler::include);
         generateKeystore(keystorePath);
         sslConnectionFactory.getSslContextFactory().setKeyStorePath(keystorePath);
         sslConnectionFactory.getSslContextFactory().setKeyStorePassword("password");
+    }
+
+    private ServerConnector newConnector() {
+        var httpConfiguration = new HttpConfiguration();
+        httpConfiguration.setMaxResponseHeaderSize(MAX_RESPONSE_HEADER_SIZE);
+        return new ServerConnector(server, new HttpConnectionFactory(httpConfiguration));
     }
 
     private void generateKeystore(String keystorePath) {
@@ -125,7 +142,7 @@ public class MitmProxy {
         server.setHandler(accessHandler);
         server.start();
         if (!address.getAddress().isLoopbackAddress() && !address.getAddress().isAnyLocalAddress()) {
-            loopbackConnector = new ServerConnector(server);
+            loopbackConnector = newConnector();
             loopbackConnector.setHost(InetAddress.getLoopbackAddress().getHostAddress());
             loopbackConnector.setPort(getPort());
             server.addConnector(loopbackConnector);
@@ -230,6 +247,8 @@ public class MitmProxy {
                 if (response.isCommitted()) return true;
                 return super.handle(request, response, callback);
             } catch (Throwable t) {
+                logger.log(System.Logger.Level.WARNING, "Error handling proxy request for "
+                        + request.getHttpURI() + ": " + t, t);
                 callback.failed(t);
                 return true;
             }

@@ -111,6 +111,46 @@ class MitmProxyTest {
     }
 
     @Test
+    public void testLargeResponseHeaders() throws Exception {
+        String bigValue = "a".repeat(20_000);
+        var server = new Server(new InetSocketAddress(Inet4Address.getLoopbackAddress(), 0));
+        server.getConnectors()[0].getConnectionFactory(HttpConnectionFactory.class)
+                .getHttpConfiguration()
+                .setMaxResponseHeaderSize(MitmProxy.MAX_RESPONSE_HEADER_SIZE);
+        server.setHandler(new Handler.Abstract() {
+            @Override
+            public boolean handle(Request request, Response response, Callback callback) {
+                response.getHeaders().put("X-Big", bigValue);
+                response.write(true, ByteBuffer.wrap("forwarded".getBytes(US_ASCII)), callback);
+                return true;
+            }
+        });
+        server.start();
+        MitmProxy.RequestHandler handler = request -> {
+            if (request.url().contains("/replay")) {
+                request.sendResponse(200, Map.of("X-Big", bigValue),
+                        new ByteArrayInputStream("replayed".getBytes(US_ASCII)));
+            }
+        };
+        var proxy = new MitmProxy(handler, tempDir.resolve("proxy.keystore").toString());
+        proxy.start();
+        try {
+            String base = "http://" + Inet4Address.getLoopbackAddress().getHostAddress() + ":"
+                          + ((ServerConnector) server.getConnectors()[0]).getLocalPort();
+            for (String path : List.of("/replay", "/forward")) {
+                String response = sendRequest(proxy.getPort(), base + path, null);
+                assertStatus(200, response);
+                assertTrue(response.contains("\r\nX-Big: " + bigValue + "\r\n"), path);
+                String body = path.equals("/replay") ? "replayed" : "forwarded";
+                assertTrue(response.endsWith(body), path);
+            }
+        } finally {
+            proxy.stop();
+            server.stop();
+        }
+    }
+
+    @Test
     public void testResponseRange() throws Exception {
         var server = new Server(new InetSocketAddress(Inet4Address.getLoopbackAddress(), 0));
         server.setHandler(new Handler.Abstract() {
@@ -152,7 +192,8 @@ class MitmProxyTest {
 
     private static String sendRequest(int port, String url, String range) throws IOException {
         try (var socket = new Socket(Inet4Address.getLoopbackAddress(), port)) {
-            String request = "GET " + url + " HTTP/1.0\r\nRange: " + range + "\r\n\r\n";
+            String request = "GET " + url + " HTTP/1.0\r\n"
+                             + (range == null ? "" : "Range: " + range + "\r\n") + "\r\n";
             socket.getOutputStream().write(request.getBytes(US_ASCII));
             return new String(socket.getInputStream().readAllBytes(), US_ASCII);
         }
