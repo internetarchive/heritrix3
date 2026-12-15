@@ -52,6 +52,7 @@ import org.eclipse.jetty.quic.client.ClientQuicConfiguration;
 import org.eclipse.jetty.quic.quiche.jna.LibQuiche;
 import org.eclipse.jetty.util.Promise;
 import org.eclipse.jetty.util.SocketAddressResolver;
+import org.eclipse.jetty.util.URIUtil;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -216,7 +217,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             Request request = httpClient.newRequest("http://dummy")
                     .scheme(uuri.getScheme())
                     .host(uuri.getHost())
-                    .port(HttpClient.normalizePort(uuri.getScheme(), uuri.getPort()))
+                    .port(URIUtil.normalizePortForScheme(uuri.getScheme(), uuri.getPort()))
                     .path(new String(uuri.getRawPathQuery()))
                     .timeout(getTimeoutSeconds(), TimeUnit.SECONDS)
                     .method(curi.getFetchType() == CrawlURI.FetchType.HTTP_POST ? HttpMethod.POST : HttpMethod.GET)
