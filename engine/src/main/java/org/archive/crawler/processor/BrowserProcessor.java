@@ -183,6 +183,7 @@ public class BrowserProcessor extends Processor {
     @Override
     protected boolean shouldProcess(CrawlURI curi) {
         if (curi.getFetchStatus() != 200) return false;
+        if (curi.isPrerequisite()) return false;
         String scheme = curi.getUURI().getScheme();
         if (!scheme.equals("https") && !scheme.equals("http")) return false;
         if (!curi.hasContentType("text/html")) return false;
