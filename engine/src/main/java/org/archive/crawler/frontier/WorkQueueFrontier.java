@@ -1737,10 +1737,6 @@ implements Closeable,
             writer.print("   cooldown remaining (ms): ");
             writer.print(cooldownRemaining);
             writer.print("\n");
-            appendExclusionList(writer, "host", group.getExcludeGroupMembersByHost());
-            appendExclusionList(writer, "regex", group.getExcludeGroupMembersByRegex());
-            appendExclusionList(writer, "surt", group.getExcludeGroupMembersBySurt());
-            appendExclusionList(writer, "name", group.getExcludeByName());
             writer.print("   discovered queues (");
             writer.print(discovered.size());
             writer.print("):\n");
@@ -1754,25 +1750,6 @@ implements Closeable,
         }
     }
 
-
-    /** Lists a group's exclusions; nothing is printed when there are none. */
-    private void appendExclusionList(PrintWriter writer, String label,
-            Collection<?> exclusions) {
-        if (exclusions == null || exclusions.isEmpty()) {
-            return;
-        }
-        writer.print("   excluded by ");
-        writer.print(label);
-        writer.print(" (");
-        writer.print(exclusions.size());
-        writer.print("):\n");
-        for (Object exclusion : exclusions) {
-            writer.print("     - ");
-            writer.print(exclusion instanceof Pattern
-                    ? ((Pattern) exclusion).pattern() : exclusion);
-            writer.print("\n");
-        }
-    }
 
     /** Compact report of all nonempty queues (one queue per line)
      * 

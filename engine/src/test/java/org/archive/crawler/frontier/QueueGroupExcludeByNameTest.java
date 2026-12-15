@@ -304,24 +304,6 @@ public class QueueGroupExcludeByNameTest {
     }
 
     @Test
-    public void exclusionByNameIsListedInTheSummary() {
-        TestFrontier frontier = new TestFrontier();
-        frontier.setQueueGroupManager(mgr);
-        frontier.allQueues = new ObjectIdentityMemCache<WorkQueue>(701, .9f, 100);
-        mgr.groupFor("france.europe.org#443");
-        mgr.excludeGroupMemberByName("europe", "france.europe.org#443");
-
-        StringWriter sw = new StringWriter();
-        PrintWriter pw = new PrintWriter(sw);
-        frontier.appendQueueGroupReport(pw);
-        pw.flush();
-
-        assertTrue(sw.toString().contains(
-                "excluded by name (1):\n     - france.europe.org\n"),
-                sw.toString());
-    }
-
-    @Test
     public void setterNormalizesAndRemovesDuplicates() {
         group.setExcludeByName(Arrays.asList("A.fr#443", "a.fr", "", null,
                 "b.fr+2", "fr,c,"));
