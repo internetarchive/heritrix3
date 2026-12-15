@@ -38,8 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code excludeGroupMemberByName} / {@code removeExclusionByName}: take a
- * queue out of a group by name, whatever its port, then put it back.
+ * {@code excludeGroupMemberByName} takes a queue out of a group by name;
+ * {@code addGroupMember} explicitly attaches it again.
  */
 public class QueueGroupExcludeByNameTest {
 
@@ -91,7 +91,7 @@ public class QueueGroupExcludeByNameTest {
                 group.getExcludeByName());
 
         // lifting with another port variant of the same name works as well
-        assertTrue(mgr.removeExclusionByName("europe", "france.europe.org#80"));
+        assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
 
         assertSame(group, mgr.groupFor("france.europe.org"));
         assertSame(group, mgr.groupFor("france.europe.org#443"));
@@ -129,7 +129,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(group, mgr.groupFor("xfrance.europe.org#443"));
         assertEquals(Arrays.asList("xfrance.europe.org#443"), group.memberKeys());
 
-        assertTrue(mgr.removeExclusionByName("europe", "france.europe.org"));
+        assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
 
         assertSame(group, mgr.groupFor("france.europe.org#443"));
         assertSame(group, mgr.groupFor("api.france.europe.org#443"));
@@ -188,7 +188,7 @@ public class QueueGroupExcludeByNameTest {
                 surtGroup.getExcludeByName());
         assertFalse(surtMgr.excludeGroupMemberByName("surt", "org,europe,france"));
 
-        assertTrue(surtMgr.removeExclusionByName("surt", "org,europe,france"));
+        assertTrue(surtMgr.addGroupMember("surt", "org,europe,france,#8080"));
         assertSame(surtGroup, surtMgr.groupFor("org,europe,france,#8080"));
     }
 
@@ -209,13 +209,8 @@ public class QueueGroupExcludeByNameTest {
         assertFalse(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
         assertFalse(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
 
-        assertFalse(mgr.removeExclusionByName("nope", "france.europe.org"));
-        assertFalse(mgr.removeExclusionByName("europe", null));
-        // never excluded
-        assertFalse(mgr.removeExclusionByName("europe", "spain.europe.org"));
-        assertTrue(mgr.removeExclusionByName("europe", "france.europe.org"));
-        // second lift
-        assertFalse(mgr.removeExclusionByName("europe", "france.europe.org"));
+        assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
+        assertTrue(group.getExcludeByName().isEmpty());
     }
 
     @Test
@@ -235,7 +230,7 @@ public class QueueGroupExcludeByNameTest {
         assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
         assertSame(fallback, mgr.groupFor("france.europe.org#443"));
 
-        assertTrue(mgr.removeExclusionByName("europe", "france.europe.org"));
+        assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
         assertSame(group, mgr.groupFor("france.europe.org#443"));
         assertFalse(fallback.memberKeys().contains("france.europe.org#443"));
     }
@@ -257,7 +252,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(ruleGroup, mgr.groupFor(b));
         assertEquals(Arrays.asList("b.example.net#443"), ruleGroup.memberKeys());
 
-        assertTrue(mgr.removeExclusionByName("regle", "a.example.net#443"));
+        assertTrue(mgr.addGroupMember("regle", "a.example.net#443"));
 
         // the rule cannot be evaluated from a classKey alone, yet the queue
         // is attached again at once, without waiting for an enqueue
@@ -284,7 +279,7 @@ public class QueueGroupExcludeByNameTest {
         assertTrue(mgr.excludeGroupMemberByName("regle", "a.example.net"));
         assertEquals(Arrays.asList("b.example.net#443"), ruleGroup.memberKeys());
 
-        assertTrue(mgr.removeExclusionByName("regle", "a.example.net"));
+        assertTrue(mgr.addGroupMember("regle", "a.example.net#443"));
 
         assertSame(ruleGroup, mgr.groupFor("a.example.net#443"));
         assertSame(ruleGroup, mgr.groupFor("a.example.net"));
@@ -293,28 +288,6 @@ public class QueueGroupExcludeByNameTest {
         assertEquals(4, ruleGroup.memberKeys().size());
     }
 
-    @Test
-    public void decideRuleQueueStaysOutWhileAnotherExclusionHidesIt()
-            throws Exception {
-        QueueGroup ruleGroup = new QueueGroup("regle");
-        ruleGroup.setGroupMembersByDecideRule(rule("https?://.*\\.example\\.net/.*"));
-        mgr.addGroup(ruleGroup);
-        CrawlURI a = curi("https://a.example.net/x", "a.example.net#443");
-        assertSame(ruleGroup, mgr.groupFor(a));
-        assertTrue(mgr.excludeGroupMemberByName("regle", "a.example.net"));
-        assertTrue(mgr.addExclusionByHost("regle", "a.example.net"));
-
-        assertTrue(mgr.removeExclusionByName("regle", "a.example.net"));
-
-        assertNull(mgr.groupFor("a.example.net#443"));
-        assertTrue(ruleGroup.memberKeys().isEmpty());
-
-        // lifting the host exclusion does not bring it back (only
-        // removeExclusionByName does): it rejoins at its next enqueue
-        assertTrue(mgr.removeExclusionByHost("regle", "a.example.net"));
-        assertNull(mgr.groupFor("a.example.net#443"));
-        assertSame(ruleGroup, mgr.groupFor(a));
-    }
 
     @Test
     public void otherGroupsKeepTheirRuleAttachedQueues() throws Exception {

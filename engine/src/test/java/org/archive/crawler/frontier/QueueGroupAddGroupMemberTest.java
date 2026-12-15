@@ -101,12 +101,29 @@ public class QueueGroupAddGroupMemberTest {
     }
 
     @Test
-    public void refusesAQueueTheGroupExcludes() {
-        europe.getExcludeGroupMembersByHost().add("other.example.com");
-        mgr.groupFor("other.example.com#443");
-
-        assertFalse(mgr.addGroupMember("europe", "other.example.com#443"));
+    public void explicitlyAttachesAQueueExcludedByConfiguration() {
+        europe.setExcludeGroupMembersByHost(
+                Arrays.asList("other.example.com"));
         assertNull(mgr.groupFor("other.example.com#443"));
+
+        assertTrue(mgr.addGroupMember("europe", "other.example.com#443"));
+
+        assertSame(europe, mgr.groupFor("other.example.com#443"));
+        assertEquals(Arrays.asList("other.example.com"),
+                europe.getExcludeGroupMembersByHost());
+    }
+
+    @Test
+    public void attachingQueueLiftsItsNameExclusion() {
+        assertSame(europe, mgr.groupFor("france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMemberByName(
+                "europe", "france.europe.org#443"));
+        assertNull(mgr.groupFor("france.europe.org#443"));
+
+        assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
+
+        assertTrue(europe.getExcludeByName().isEmpty());
+        assertSame(europe, mgr.groupFor("france.europe.org#443"));
     }
 
     @Test

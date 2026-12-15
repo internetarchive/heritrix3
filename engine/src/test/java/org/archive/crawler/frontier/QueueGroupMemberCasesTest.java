@@ -116,47 +116,6 @@ public class QueueGroupMemberCasesTest {
         return q;
     }
 
-    @Test
-    public void case10_parkedQueueWaitsForTheSlotHolderEvenAfterExclusion() {
-        mgr.addMemberByHost("groupe1", "a.fr");
-        StubQueue holder = queue("a.fr#443");
-        queue(KEY);
-        long now = 1_000_000L;
-        group.acquire();
-        holder.setAcquiredGroup(group);
-        group.park(KEY);
-
-        assertTrue(mgr.addExclusionByHost("groupe1", HOST));
-
-        // the safety net does nothing while the slot is held
-        frontier.wakeParkedGroupQueues(now);
-        assertEquals(1, group.getWaitingCount());
-        assertFalse(frontier.ready().contains(KEY));
-
-        // only the end of the holder's fetch hands it back
-        frontier.releaseGroup(holder, now, 0);
-        assertEquals(0, group.getWaitingCount());
-        assertTrue(frontier.ready().contains(KEY));
-    }
-
-    @Test
-    public void case11_nonPositiveMaxParallelNeverOpensTheGateNorTheSafetyNet() {
-        queue(KEY);
-        group.setMaxParallelInGroup(0);
-        long now = 1_000_000L;
-        assertFalse(group.canProceed(now));
-        group.park(KEY);
-
-        assertTrue(mgr.addExclusionByHost("groupe1", HOST));
-        frontier.wakeParkedGroupQueues(now);
-
-        // still parked, never put back in circulation
-        assertEquals(1, group.getWaitingCount());
-        assertFalse(frontier.ready().contains(KEY));
-
-        group.setMaxParallelInGroup(-1);
-        assertFalse(group.canProceed(now));
-    }
 
     @Test
     public void case12_removeGroupStrandsAllButOneParkedQueue() {

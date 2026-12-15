@@ -280,7 +280,7 @@ public class QueueGroup implements Serializable {
     }
 
     public List<String> getExcludeGroupMembersByHost() {
-        return excludeGroupMembersByHost;
+        return java.util.Collections.unmodifiableList(excludeGroupMembersByHost);
     }
 
     public void setExcludeGroupMembersByHost(List<String> excludeGroupMembersByHost) {
@@ -291,7 +291,7 @@ public class QueueGroup implements Serializable {
     }
 
     public List<Pattern> getExcludeGroupMembersByRegex() {
-        return excludeGroupMembersByRegex;
+        return java.util.Collections.unmodifiableList(excludeGroupMembersByRegex);
     }
 
     public void setExcludeGroupMembersByRegex(List<Pattern> excludeGroupMembersByRegex) {
@@ -308,7 +308,7 @@ public class QueueGroup implements Serializable {
     }
 
     public List<String> getExcludeGroupMembersBySurt() {
-        return excludeGroupMembersBySurt;
+        return java.util.Collections.unmodifiableList(excludeGroupMembersBySurt);
     }
 
     public void setExcludeGroupMembersBySurt(List<String> excludeGroupMembersBySurt) {
@@ -319,7 +319,7 @@ public class QueueGroup implements Serializable {
     }
 
     public List<String> getExcludeByName() {
-        return excludeByName;
+        return java.util.Collections.unmodifiableList(excludeByName);
     }
 
     public void setExcludeByName(List<String> excludeByName) {
