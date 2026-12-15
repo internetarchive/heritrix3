@@ -454,6 +454,17 @@ class BrowserProcessorTest {
     }
 
     @Test
+    public void testSkipsPrerequisites() throws IOException, InterruptedException {
+        CrawlURI crawlURI = newCrawlURI(baseUrl);
+        fetcher.process(crawlURI);
+        assertEquals(200, crawlURI.getFetchStatus());
+        assertTrue(browserProcessor.shouldProcess(crawlURI));
+
+        crawlURI.setPrerequisite(true);
+        assertFalse(browserProcessor.shouldProcess(crawlURI));
+    }
+
+    @Test
     public void testTruncation() throws IOException, InterruptedException {
         fetcher.setMaxLengthBytes(10_000);
         try {
