@@ -202,6 +202,14 @@ public class QueueGroupManager implements Serializable {
             // the matching above and the publication below.
             synchronized (this) {
                 if (seen == version.get()) {
+                    if (found == null) {
+                        // a queue attached by hand (see addGroupMember) or by
+                        // a DecideRule since the cache check above wins
+                        QueueGroup attached = cache().get(classKey);
+                        if (attached != null && attached != NONE) {
+                            return attached;
+                        }
+                    }
                     commit(classKey, found);
                     return found;
                 }
@@ -353,6 +361,48 @@ public class QueueGroupManager implements Serializable {
         }
         g.getGroupMembersBySurt().add(member);
         clearCache();
+        return true;
+    }
+
+    /**
+     * Attach an existing, still ungrouped queue to the named group, at
+     * runtime, by name. The queue name is the classKey as produced by the
+     * job's queue assignment policy (e.g. {@code www.x.fr#443}); it is taken
+     * as is, with no prefix matching. The queue must already be known to this
+     * manager as belonging to no group (it was resolved at least once and
+     * found in none). It joins the rotation of the group at once.
+     *
+     * <p>The attachment lives in the resolution cache and in the persisted
+     * membership: like any other resolution, it is forgotten when the groups
+     * or matchers are changed with a method that clears the cache.</p>
+     *
+     * @return true if the queue was attached; false if the group does not
+     *         exist, the queue name is null/empty, the queue is unknown, the
+     *         queue already belongs to a group (this one or another), or the
+     *         group excludes this queue
+     */
+    public synchronized boolean addGroupMember(String groupName,
+            String queueName) {
+        QueueGroup g = findGroupByName(groupName);
+        if (g == null || queueName == null || queueName.isEmpty()) {
+            return false;
+        }
+        if (cache().get(queueName) != NONE) {
+            // unknown to the manager, or already attached to a group
+            return false;
+        }
+        if (persistedMembership().containsKey(queueName)) {
+            return false;
+        }
+        for (QueueGroup other : groups) {
+            if (other.memberKeys().contains(queueName)) {
+                return false;
+            }
+        }
+        if (g.isExcluded(queueName)) {
+            return false;
+        }
+        commit(queueName, g);
         return true;
     }
 
