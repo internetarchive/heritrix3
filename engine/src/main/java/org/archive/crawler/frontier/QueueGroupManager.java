@@ -42,7 +42,10 @@ import org.archive.modules.CrawlURI;
  *
  * <p>Lookups are cached per classKey. A small CRUD API is provided so groups
  * can also be adjusted at runtime from the Heritrix scripting console; any
- * mutation clears the cache.</p>
+ * mutation clears the cache. The {@code addMemberBy*}, {@code addExclusionBy*}
+ * and {@code removeExclusionBy*} methods are deliberately package-private: they
+ * are not useful for hot changes, so they stay out of the public API and are
+ * hidden from the scripting console's introspection ({@code obj.class.methods}).</p>
  */
 public class QueueGroupManager implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -307,7 +310,7 @@ public class QueueGroupManager implements Serializable {
      * @return true if the matcher was added; false if the group does not exist
      *         or the matcher was already a member of it
      */
-    public synchronized boolean addMemberByHost(String groupName, String member) {
+    synchronized boolean addMemberByHost(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || g.getGroupMembersByHost().contains(member)) {
             return false;
@@ -324,7 +327,7 @@ public class QueueGroupManager implements Serializable {
      * @return true if the matcher was added; false if the group does not exist
      *         or the matcher was already a member of it
      */
-    public synchronized boolean addMemberByRegex(String groupName, String member) {
+    synchronized boolean addMemberByRegex(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null) {
             return false;
@@ -353,7 +356,7 @@ public class QueueGroupManager implements Serializable {
      *         exist, the value is null or empty once the scheme and the
      *         parentheses are removed, or the matcher was already a member
      */
-    public synchronized boolean addMemberBySurt(String groupName, String member) {
+    synchronized boolean addMemberBySurt(String groupName, String member) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || QueueGroup.normalizeSurt(member) == null
                 || g.getGroupMembersBySurt().contains(member)) {
@@ -514,7 +517,7 @@ public class QueueGroupManager implements Serializable {
      * @return true if the exclusion was added; false if the group does not
      *         exist, the value is null/empty or the exclusion already exists
      */
-    public synchronized boolean addExclusionByHost(String groupName, String value) {
+    synchronized boolean addExclusionByHost(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null || value.isEmpty()
                 || g.getExcludeGroupMembersByHost().contains(value)) {
@@ -532,7 +535,7 @@ public class QueueGroupManager implements Serializable {
      * @return true if the exclusion was added; false if the group does not
      *         exist, the value is null/empty or the same pattern already exists
      */
-    public synchronized boolean addExclusionByRegex(String groupName, String value) {
+    synchronized boolean addExclusionByRegex(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null || value.isEmpty()) {
             return false;
@@ -559,7 +562,7 @@ public class QueueGroupManager implements Serializable {
      *         exist, the value is null or empty once the scheme and the
      *         parentheses are removed, or the exclusion already exists
      */
-    public synchronized boolean addExclusionBySurt(String groupName, String value) {
+    synchronized boolean addExclusionBySurt(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || QueueGroup.normalizeSurt(value) == null
                 || g.getExcludeGroupMembersBySurt().contains(value)) {
@@ -577,7 +580,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the exclusion was present and removed
      */
-    public synchronized boolean removeExclusionByHost(String groupName, String value) {
+    synchronized boolean removeExclusionByHost(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null || !g.getExcludeGroupMembersByHost().remove(value)) {
             return false;
@@ -591,7 +594,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the exclusion was present and removed
      */
-    public synchronized boolean removeExclusionByRegex(String groupName, String value) {
+    synchronized boolean removeExclusionByRegex(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null) {
             return false;
@@ -623,7 +626,7 @@ public class QueueGroupManager implements Serializable {
      *
      * @return true if the exclusion was present and removed
      */
-    public synchronized boolean removeExclusionBySurt(String groupName, String value) {
+    synchronized boolean removeExclusionBySurt(String groupName, String value) {
         QueueGroup g = findGroupByName(groupName);
         if (g == null || value == null || !g.getExcludeGroupMembersBySurt().remove(value)) {
             return false;
