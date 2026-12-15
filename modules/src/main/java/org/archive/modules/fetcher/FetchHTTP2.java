@@ -25,6 +25,8 @@ import org.apache.commons.io.output.NullOutputStream;
 import org.apache.http.client.CookieStore;
 import org.apache.http.cookie.Cookie;
 import org.apache.http.impl.cookie.BasicClientCookie;
+import org.archive.httpclient.ConfigurableX509TrustManager;
+import org.archive.httpclient.ConfigurableX509TrustManager.TrustLevel;
 import org.archive.io.RecorderLengthExceededException;
 import org.archive.io.RecorderTimeoutException;
 import org.archive.modules.CrawlURI;
@@ -67,6 +69,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,6 +78,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.TrustManager;
 
 import static org.archive.modules.fetcher.FetchErrors.LENGTH_TRUNC;
 import static org.archive.modules.fetcher.FetchErrors.TIMER_TRUNC;
@@ -98,6 +105,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     protected String digestAlgorithm = "sha1";
     protected boolean useHTTP2 = true;
     protected boolean useHTTP3 = false;
+    protected TrustLevel sslTrustLevel = TrustLevel.OPEN;
     private final Map<ProxySettings, Proxy> proxies = new ConcurrentHashMap<>();
 
     public FetchHTTP2(@Autowired ServerCache serverCache, @Autowired(required = false) AbstractCookieStore cookieStore) {
@@ -130,7 +138,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     }
 
     protected HttpClient createHttpClient(AbstractCookieStore cookieStore) {
-        var sslContextFactory = new SslContextFactory.Client();
+        var sslContextFactory = createSslContextFactory();
         var connector = new ClientConnector();
         connector.setSslContextFactory(sslContextFactory);
         var connectionFactories = new ArrayList<ClientConnectionFactory.Info>();
@@ -164,6 +172,26 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         }
         if (cookieStore != null) httpClient.setHttpCookieStore(new CookieStoreAdaptor(cookieStore));
         return httpClient;
+    }
+
+    private SslContextFactory.Client createSslContextFactory() {
+        var sslContextFactory = new SslContextFactory.Client();
+        if (sslTrustLevel != TrustLevel.STRICT) {
+            sslContextFactory.setEndpointIdentificationAlgorithm(null);
+        }
+        if (sslTrustLevel == TrustLevel.OPEN) {
+            sslContextFactory.setTrustAll(true);
+        } else if (sslTrustLevel == TrustLevel.LOOSE) {
+            try {
+                SSLContext sslContext = SSLContext.getInstance("TLS");
+                sslContext.init(null, new TrustManager[]{
+                        new ConfigurableX509TrustManager(TrustLevel.LOOSE)}, null);
+                sslContextFactory.setSslContext(sslContext);
+            } catch (GeneralSecurityException e) {
+                throw new IllegalStateException("Failed to set up the SSL trust level", e);
+            }
+        }
+        return sslContextFactory;
     }
 
     /**
@@ -260,6 +288,9 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             curi.getNonFatalFailures().add(e);
             if (e instanceof TimeoutException) {
                 curi.setFetchStatus(FetchStatusCodes.S_TIMEOUT);
+            } else if (e instanceof SSLHandshakeException
+                       || e.getCause() instanceof SSLHandshakeException) {
+                curi.setFetchStatus(FetchStatusCodes.S_SSL_ERROR);
             } else {
                 curi.setFetchStatus(FetchStatusCodes.S_CONNECT_FAILED);
             }
@@ -676,6 +707,21 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
      */
     public void setUseHTTP3(boolean useHTTP3) {
         this.useHTTP3 = useHTTP3;
+    }
+
+    public TrustLevel getSslTrustLevel() {
+        return sslTrustLevel;
+    }
+
+    /**
+     * SSL certificate trust level. Range is from the default 'open' (trust all certs including
+     * expired, selfsigned, and those for which we do not have a CA) through 'loose' (trust all
+     * valid certificates including selfsigned), 'normal' (all valid certificates not including
+     * selfsigned) to 'strict' (cert is valid and must match the server's hostname). With HTTP/3
+     * certificates are checked unless the level is 'open'. Takes effect when the crawl starts.
+     */
+    public void setSslTrustLevel(TrustLevel sslTrustLevel) {
+        this.sslTrustLevel = sslTrustLevel;
     }
 
     {
