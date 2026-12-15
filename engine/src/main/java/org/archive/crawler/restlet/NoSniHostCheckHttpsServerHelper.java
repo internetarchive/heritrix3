@@ -4,7 +4,7 @@ import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.ServerConnector;
 import org.restlet.Server;
-import org.restlet.engine.connector.HttpsServerHelper;
+import org.restlet.ext.jetty.HttpsServerHelper;
 
 /**
  * Subclass of HttpServerHelper which disables the SNI host check. This is to main backwards

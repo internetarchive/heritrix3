@@ -33,9 +33,14 @@
 			<artifactId>jetty-ee10-servlet</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.restlet</groupId>
+            <artifactId>org.restlet</artifactId>
+            <version>${restlet.version}</version>
+        </dependency>
 		<dependency>
 			<groupId>org.restlet</groupId>
-			<artifactId>org.restlet</artifactId>
+			<artifactId>org.restlet.ext.jetty</artifactId>
 			<version>${restlet.version}</version>
 			<exclusions>
 				<!-- exclude quiche native library as it's very large and we don't use Restlet's
@@ -210,6 +215,6 @@
 	</build>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<restlet.version>2.7.0</restlet.version>
+		<restlet.version>2.6.1</restlet.version>
 	</properties>
 </project>
