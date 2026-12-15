@@ -1,5 +1,95 @@
 # Changelog
 
+## [3.20.0](https://github.com/internetarchive/heritrix3/releases/tag/3.20.0)  (2026-12-15)
+
+[Download distribution zip](https://github.com/internetarchive/heritrix3/releases/download/3.20.0/heritrix-3.20.0-dist.zip) (or [tar.gz](https://github.com/internetarchive/heritrix3/releases/download/3.20.0/heritrix-3.20.0-dist.tar.gz))
+
+[Full Changelog](https://github.com/internetarchive/heritrix3/compare/3.19.0...3.20.0) | [Javadoc](https://www.javadoc.io/doc/org.archive.heritrix/heritrix-engine/3.20.0/index.html) | [Maven Central](https://search.maven.org/artifact/org.archive.heritrix/heritrix/3.20.0/pom)
+
+### New features
+
+* **UnexpectedPageDetector:** New processor, enabled in the default profiles, that skips link extraction and
+  browser processing for out-of-scope pages found where a page wasn't expected, such as a URL guessed from JavaScript
+  or an image that redirects to a home page. [#850](https://github.com/internetarchive/heritrix3/pull/850)
+* **TextSeedModule:** Seeds added during the crawl, such as redirected seeds, are no longer appended to the
+  seeds file in the default profile. Existing jobs keep the old behaviour unless they set the new `persistAddedSeeds` option to
+  false. [#853](https://github.com/internetarchive/heritrix3/pull/853)
+* **BrowserProcessor:**
+  * Browsers can now be opened on a Selenium Grid by listing `http://` or `https://` endpoints in `browsers`, or with
+    `GridBrowser` beans. [#829](https://github.com/internetarchive/heritrix3/pull/829)
+  * Subresources can be replayed from the WARC files written earlier in the crawl instead of being fetched again, by
+    declaring the new `BdbCaptureIndex` bean (commented out in the default profiles). [#833](https://github.com/internetarchive/heritrix3/pull/833)
+  * Range requests from the browser, such as for video, are now recorded as whole resources rather than partial
+    responses. [#835](https://github.com/internetarchive/heritrix3/pull/835)
+* **ExtractorJS:**
+  * Lazily loaded JS and CSS chunks referenced from webpack, Rspack, Turbopack and Vite bundles are now extracted as embeds. Configurable by the new `chunkFinders` property.
+    [#846](https://github.com/internetarchive/heritrix3/pull/846)
+  * Template literals (`` `...` ``) without substitutions are now treated like other string literals. [#845](https://github.com/internetarchive/heritrix3/pull/845)
+* **ExtractorWebManifest:** New extractor for web app manifests, extracting the start URL and shortcuts as navlinks
+  and icons and screenshots as embeds. Added to the default profiles. [#807](https://github.com/internetarchive/heritrix3/pull/807)
+* **ExtractorDASH, ExtractorHLS:** New extractors for media segments in MPEG-DASH (`.mpd`) manifests and HLS
+  (`.m3u8`) playlists. Included but commented out in the default profiles.
+  [#837](https://github.com/internetarchive/heritrix3/pull/837) [#810](https://github.com/internetarchive/heritrix3/pull/810)
+* **ExtractorHTTP:** Source maps advertised in `SourceMap` and `X-SourceMap` response headers are now extracted.
+  [#806](https://github.com/internetarchive/heritrix3/pull/806)
+* **Soft404Detector:** Now probes any server that returns an HTML page, not just those reached by seeds and navlinks,
+  and probes again (up to `maxProbes`) when what a server returns for missing pages changes during the crawl.
+  [#830](https://github.com/internetarchive/heritrix3/pull/830)
+* **IpAddressRangeDecideRule:** New decide rule matching URIs whose host resolved to an address within a list of IPv4
+  or IPv6 CIDR ranges, such as `10.0.0.0/8`. [#854](https://github.com/internetarchive/heritrix3/pull/854)
+* **Docker:** Images of the latest release are now built and published automatically, and rebuilt
+  whenever the base image is updated so that they pick up its security updates. The `contrib` images are available again. [#827](https://github.com/internetarchive/heritrix3/pull/827)
+
+### Bug fixes
+
+* **Robotstxt:** User agent names are now matched case-insensitively. Previously, if the crawler's user agent
+  contained uppercase letters, the rules for it were ignored and the wildcard rules used instead.
+  [#848](https://github.com/internetarchive/heritrix3/pull/848)
+* **FetchHTTP2:** HTTP/2 and HTTP/3 requests no longer include the default port in the `:authority`
+  pseudo-header, e.g. `netpreserve.org:443`, which made some sites redirect to the same URL and Cloudflare block requests with a 403.
+  [#856](https://github.com/internetarchive/heritrix3/pull/856)
+* **Groovy default profile:** The `acceptSurts` rule was accidentally omitted from the scope.
+  The Groovy profile now matches the XML default profile. [#834](https://github.com/internetarchive/heritrix3/pull/834)
+* **BrowserProcessor:**
+  * Documents loaded into frames and iframes, and everything they load, are now recorded.
+    [#850](https://github.com/internetarchive/heritrix3/pull/850)
+  * Recorded subresources now go through the rest of the fetch chain, such as Soft404Detector and
+    BotBlockDetector, not just the extractors. [#850](https://github.com/internetarchive/heritrix3/pull/850)
+  * The tab now stays open until the network is idle after behaviors finish, so requests they trigger, such as
+    lazy-loaded images, are no longer cancelled. [#844](https://github.com/internetarchive/heritrix3/pull/844)
+  * Prerequisites, such as robots.txt files served as HTML and login pages fetched for form credentials, are no
+    longer loaded in the browser. [#857](https://github.com/internetarchive/heritrix3/pull/857)
+  * Local ChromeDrivers are now launched one at a time, as launching several at once could fail with "IPv4 port not
+    available". [#828](https://github.com/internetarchive/heritrix3/pull/828)
+* **ExtractorHTML:** The content of `<meta>` fields that hold text rather than links, such as `og:title`,
+  `twitter:site` and `keywords`, is no longer guessed as relative links. [#809](https://github.com/internetarchive/heritrix3/pull/809)
+* **Web UI:** The Scripting Console and Browse Beans links are disabled when the job has no application context, and
+  error pages now show the reason for the error. [#836](https://github.com/internetarchive/heritrix3/pull/836)
+  [#833](https://github.com/internetarchive/heritrix3/pull/833)
+* **nonfatal-errors.log:** Each exception's stack trace is now logged once instead of twice.
+  [#841](https://github.com/internetarchive/heritrix3/pull/841)
+
+### Dependency upgrades
+
+* **amqp-client**: 5.37.1 → 5.38.0
+* **codemirror__commands**: 6.11.1 → 6.11.2
+* **codemirror__lint**: 6.9.7 → 6.9.8
+* **codemirror__view**: 6.43.15 → 6.44.2
+* **groovy**: 6.0.0 → 6.0.1
+* **jackson-bom**: 2.23.0 → 2.23.1
+* **jakarta.xml.bind-api**: 4.0.5 → 4.0.6
+* **jaxb-runtime**: 4.0.9 → 4.0.10
+* **jetty** (jetty-bom, jetty-ee10-bom): 12.0.41 → 12.0.42
+* **jsch**: 2.28.8 → 2.28.9
+* **json**: 20260814 → 20261213
+* **lezer__common**: 1.5.5 → 1.5.7
+* **lezer__lr**: 1.4.12 → 1.4.13
+* **lz4-java**: 1.14.1 → 1.16.0
+* **restlet**: 2.6.1 → 2.7.0
+* **spring**: 7.0.10 → 7.1.0
+* **style-mod**: 4.1.4 → 4.1.5
+* **webarchive-commons**: 3.0.6 → 3.1.1
+
 ## [3.19.0](https://github.com/internetarchive/heritrix3/releases/tag/3.19.0)  (2026-11-19)
 
 [Download distribution zip](https://github.com/internetarchive/heritrix3/releases/download/3.19.0/heritrix-3.19.0-dist.zip) (or [tar.gz](https://github.com/internetarchive/heritrix3/releases/download/3.19.0/heritrix-3.19.0-dist.tar.gz))
