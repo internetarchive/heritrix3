@@ -24,15 +24,29 @@ import org.archive.modules.CrawlMetadata;
 import org.archive.modules.CrawlURI;
 import org.archive.net.UURIFactory;
 import org.archive.spring.ConfigPath;
+import org.archive.util.KeyTool;
 import org.archive.util.Recorder;
 import org.bbottema.javasocksproxyserver.SocksServer;
 import org.bbottema.javasocksproxyserver.auth.UsernamePasswordAuthenticator;
+import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
+import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.transport.HttpResponse;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.io.Content;
 import org.eclipse.jetty.proxy.ProxyHandler;
+import org.eclipse.jetty.server.Handler;
+import org.eclipse.jetty.server.HttpConfiguration;
+import org.eclipse.jetty.server.HttpConnectionFactory;
+import org.eclipse.jetty.server.Request;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.server.SslConnectionFactory;
+import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.Promise;
+import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -314,6 +328,78 @@ public class FetchHTTP2Test {
         fetcher.innerProcess(curi);
         assertEquals(-2, curi.getFetchStatus());
         curi.getRecorder().cleanup();
+    }
+
+    @Test
+    public void testAuthorityOmitsDefaultPort() throws Exception {
+        String password = "password";
+        Path keystore = tempDir.resolve("keystore");
+        KeyTool.main(new String[]{"-keystore", keystore.toString(), "-storepass", password,
+                "-keypass", password, "-alias", "jetty", "-genkey", "-keyalg", "EC",
+                "-dname", "CN=localhost", "-validity", "3650"});
+        var sslContextFactory = new SslContextFactory.Server();
+        sslContextFactory.setKeyStorePath(keystore.toString());
+        sslContextFactory.setKeyStorePassword(password);
+        var httpsConfig = new HttpConfiguration();
+        var customizer = new SecureRequestCustomizer();
+        customizer.setSniHostCheck(false);
+        httpsConfig.addCustomizer(customizer);
+        var alpn = new ALPNServerConnectionFactory("h2");
+        var loopback = Inet4Address.getLoopbackAddress();
+        Server jetty = new Server();
+        var httpConnector = new ServerConnector(jetty);
+        httpConnector.setHost(loopback.getHostAddress());
+        var httpsConnector = new ServerConnector(jetty,
+                new SslConnectionFactory(sslContextFactory, alpn.getProtocol()), alpn,
+                new HTTP2ServerConnectionFactory(httpsConfig));
+        httpsConnector.setHost(loopback.getHostAddress());
+        jetty.addConnector(httpConnector);
+        jetty.addConnector(httpsConnector);
+        jetty.setHandler(new Handler.Abstract() {
+            @Override
+            public boolean handle(Request request, Response response, Callback callback) {
+                Content.Sink.write(response, true, request.getConnectionMetaData().getHttpVersion()
+                        + " " + request.getHttpURI().getAuthority(), callback);
+                return true;
+            }
+        });
+        jetty.start();
+        try {
+            fetcher = new FetchHTTP2(new DefaultServerCache(), cookieStore) {
+                @Override
+                protected HttpClient createHttpClient(AbstractCookieStore cookieStore) {
+                    HttpClient client = super.createHttpClient(cookieStore);
+                    client.getSslContextFactory().setTrustAll(true);
+                    client.getSslContextFactory().setEndpointIdentificationAlgorithm(null);
+                    return client;
+                }
+
+                @Override
+                protected void resolveSocketAddress(String host, int port,
+                                                    Promise<List<InetSocketAddress>> promise) {
+                    var connector = port == 80 || port == 8080 ? httpConnector : httpsConnector;
+                    promise.succeeded(List.of(new InetSocketAddress(loopback,
+                            connector.getLocalPort())));
+                }
+            };
+            fetcher.setUserAgentProvider(new CrawlMetadata());
+            fetcher.start();
+
+            assertEquals("HTTP/1.1 localhost", fetchBody("http://localhost/"));
+            assertEquals("HTTP/1.1 localhost:8080", fetchBody("http://localhost:8080/"));
+            assertEquals("HTTP/2.0 localhost", fetchBody("https://localhost/"));
+            assertEquals("HTTP/2.0 localhost:8443", fetchBody("https://localhost:8443/"));
+        } finally {
+            jetty.stop();
+        }
+    }
+
+    private String fetchBody(String url) throws Exception {
+        var curi = new CrawlURI(UURIFactory.getInstance(url));
+        curi.setRecorder(recorder);
+        fetcher.innerProcess(curi);
+        assertEquals(200, curi.getFetchStatus(), url);
+        return curi.getRecorder().getContentReplayPrefixString(100);
     }
 
     @Test
