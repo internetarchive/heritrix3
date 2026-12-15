@@ -95,7 +95,7 @@ public class QueueGroupExclusionTest {
         assertNull(mgr.groupFor("other.example.net#443"));
         assertTrue(mgr.addGroupMember("europe", "other.example.net#443"));
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org"));
 
         assertFalse(group.memberKeys().contains("france.europe.org#443"));
         assertFalse(group.memberKeys().contains("api.france.europe.org#443"));

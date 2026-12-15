@@ -24,16 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
-import org.archive.crawler.frontier.QueueGroupHotSwapTest.TestFrontier;
 import org.archive.modules.CrawlURI;
 import org.archive.modules.deciderules.MatchesRegexDecideRule;
 import org.archive.net.UURIFactory;
-import org.archive.util.ObjectIdentityMemCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -79,7 +75,7 @@ public class QueueGroupExcludeByNameTest {
     public void namedWithPortExcludesEveryPortVariantThenPutBack() {
         discoverFrance();
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
 
         assertNull(mgr.groupFor("france.europe.org"));
         assertNull(mgr.groupFor("france.europe.org#443"));
@@ -104,7 +100,7 @@ public class QueueGroupExcludeByNameTest {
     public void namedWithoutPortAlsoExcludesTheQueuesWithAPort() {
         discoverFrance();
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org"));
 
         assertNull(mgr.groupFor("france.europe.org"));
         assertNull(mgr.groupFor("france.europe.org#443"));
@@ -120,7 +116,7 @@ public class QueueGroupExcludeByNameTest {
         mgr.groupFor("v2.api.france.europe.org");
         mgr.groupFor("xfrance.europe.org#443");
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
 
         assertNull(mgr.groupFor("france.europe.org#443"));
         assertNull(mgr.groupFor("api.france.europe.org#443"));
@@ -141,7 +137,7 @@ public class QueueGroupExcludeByNameTest {
         mgr.groupFor("france.europe.org#443");
         mgr.groupFor("api.france.europe.org#443");
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "api.france.europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "api.france.europe.org"));
 
         assertSame(group, mgr.groupFor("france.europe.org#443"));
         assertNull(mgr.groupFor("api.france.europe.org#443"));
@@ -152,7 +148,7 @@ public class QueueGroupExcludeByNameTest {
         mgr.groupFor("api.france.europe.org#443");
 
         // france.europe.org itself is not a member, but its sub-domain is
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org"));
         assertNull(mgr.groupFor("api.france.europe.org#443"));
     }
 
@@ -160,7 +156,7 @@ public class QueueGroupExcludeByNameTest {
     public void nameIsCaseInsensitive() {
         mgr.groupFor("france.europe.org#443");
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "France.Europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "France.Europe.org"));
 
         assertNull(mgr.groupFor("france.europe.org#443"));
     }
@@ -176,7 +172,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(surtGroup, surtMgr.groupFor("org,europe,spain,"));
 
         // port and missing trailing comma are both tolerated
-        assertTrue(surtMgr.excludeGroupMemberByName("surt", "org,europe,france,#443"));
+        assertTrue(surtMgr.excludeGroupMember("surt", "org,europe,france,#443"));
 
         assertNull(surtMgr.groupFor("org,europe,france,"));
         assertNull(surtMgr.groupFor("org,europe,france,#8080"));
@@ -186,7 +182,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(surtGroup, surtMgr.groupFor("org,europe,franceville,"));
         assertEquals(Arrays.asList("org,europe,france,"),
                 surtGroup.getExcludeByName());
-        assertFalse(surtMgr.excludeGroupMemberByName("surt", "org,europe,france"));
+        assertFalse(surtMgr.excludeGroupMember("surt", "org,europe,france"));
 
         assertTrue(surtMgr.addGroupMember("surt", "org,europe,france,#8080"));
         assertSame(surtGroup, surtMgr.groupFor("org,europe,france,#8080"));
@@ -196,18 +192,18 @@ public class QueueGroupExcludeByNameTest {
     public void refusals() {
         mgr.groupFor("france.europe.org#443");
 
-        assertFalse(mgr.excludeGroupMemberByName("nope", "france.europe.org#443"));
-        assertFalse(mgr.excludeGroupMemberByName("europe", null));
-        assertFalse(mgr.excludeGroupMemberByName("europe", ""));
-        assertFalse(mgr.excludeGroupMemberByName("europe", "#443"));
+        assertFalse(mgr.excludeGroupMember("nope", "france.europe.org#443"));
+        assertFalse(mgr.excludeGroupMember("europe", null));
+        assertFalse(mgr.excludeGroupMember("europe", ""));
+        assertFalse(mgr.excludeGroupMember("europe", "#443"));
         // not a member of the group
-        assertFalse(mgr.excludeGroupMemberByName("europe", "other.example.com#443"));
+        assertFalse(mgr.excludeGroupMember("europe", "other.example.com#443"));
         assertTrue(group.getExcludeByName().isEmpty());
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
         // already excluded, whatever the port
-        assertFalse(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
-        assertFalse(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
+        assertFalse(mgr.excludeGroupMember("europe", "france.europe.org#443"));
+        assertFalse(mgr.excludeGroupMember("europe", "france.europe.org"));
 
         assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
         assertTrue(group.getExcludeByName().isEmpty());
@@ -215,7 +211,7 @@ public class QueueGroupExcludeByNameTest {
 
     @Test
     public void aQueueNotYetDiscoveredButSelectedByAMatcherCanBeExcluded() {
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
 
         assertNull(mgr.groupFor("france.europe.org#443"));
     }
@@ -227,7 +223,7 @@ public class QueueGroupExcludeByNameTest {
         mgr.addGroup(fallback);
         assertSame(group, mgr.groupFor("france.europe.org#443"));
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org"));
         assertSame(fallback, mgr.groupFor("france.europe.org#443"));
 
         assertTrue(mgr.addGroupMember("europe", "france.europe.org#443"));
@@ -245,7 +241,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(ruleGroup, mgr.groupFor(a));
         assertSame(ruleGroup, mgr.groupFor(b));
 
-        assertTrue(mgr.excludeGroupMemberByName("regle", "a.example.net"));
+        assertTrue(mgr.excludeGroupMember("regle", "a.example.net"));
 
         assertNull(mgr.groupFor(a));
         assertNull(mgr.groupFor("a.example.net#443"));
@@ -276,7 +272,7 @@ public class QueueGroupExcludeByNameTest {
             assertSame(ruleGroup, mgr.groupFor(c));
         }
 
-        assertTrue(mgr.excludeGroupMemberByName("regle", "a.example.net"));
+        assertTrue(mgr.excludeGroupMember("regle", "a.example.net"));
         assertEquals(Arrays.asList("b.example.net#443"), ruleGroup.memberKeys());
 
         assertTrue(mgr.addGroupMember("regle", "a.example.net#443"));
@@ -298,7 +294,7 @@ public class QueueGroupExcludeByNameTest {
         assertSame(ruleGroup, mgr.groupFor(b));
         mgr.groupFor("france.europe.org#443");
 
-        assertTrue(mgr.excludeGroupMemberByName("europe", "france.europe.org#443"));
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
 
         assertSame(ruleGroup, mgr.groupFor("b.example.net#443"));
     }

@@ -146,7 +146,7 @@ public class QueueGroup implements Serializable {
 
     /**
      * Queue names excluded at runtime (see
-     * {@link QueueGroupManager#excludeGroupMemberByName}). Each value is a
+     * {@link QueueGroupManager#excludeGroupMember}). Each value is a
      * name base (see {@link #nameBase}): the classKey without its
      * {@code #port} / {@code +subqueue} suffix, in the form produced by the
      * queue assignment policy (host, or SURT). Every queue whose base is that
@@ -337,7 +337,7 @@ public class QueueGroup implements Serializable {
 
     /**
      * Queues that left this group because of an exclusion by name (see
-     * {@link QueueGroupManager#excludeGroupMemberByName}). Lifting the
+     * {@link QueueGroupManager#excludeGroupMember}). Lifting the
      * exclusion puts them back at once, even when a DecideRule had attached
      * them (a rule cannot be evaluated from a classKey alone). Transient:
      * lost on restart, then the queue rejoins at its next enqueue.

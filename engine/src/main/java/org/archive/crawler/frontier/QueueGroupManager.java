@@ -44,7 +44,7 @@ import org.archive.modules.CrawlURI;
  *
  * <p>Lookups are cached per classKey. Groups can also be adjusted at runtime
  * from the Heritrix scripting console; any mutation clears the cache. A queue
- * can be excluded at runtime only by {@link #excludeGroupMemberByName}; the
+ * can be excluded at runtime only by {@link #excludeGroupMember}; the
  * other exclusion matchers are configured at initialization.</p>
  */
 public class QueueGroupManager implements Serializable {
@@ -467,8 +467,8 @@ public class QueueGroupManager implements Serializable {
      *         exist, the classKey is null/empty, no queue of that name is a
      *         member of the group, or the name is already excluded
      */
-    public synchronized boolean excludeGroupMemberByName(String groupName,
-            String classKey) {
+    public synchronized boolean excludeGroupMember(String groupName,
+                                                   String classKey) {
         QueueGroup g = findGroupByName(groupName);
         String base = QueueGroup.nameBase(classKey);
         if (g == null || base == null || g.getExcludeByName().contains(base)) {

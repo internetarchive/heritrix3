@@ -116,7 +116,7 @@ public class QueueGroupAddGroupMemberTest {
     @Test
     public void attachingQueueLiftsItsNameExclusion() {
         assertSame(europe, mgr.groupFor("france.europe.org#443"));
-        assertTrue(mgr.excludeGroupMemberByName(
+        assertTrue(mgr.excludeGroupMember(
                 "europe", "france.europe.org#443"));
         assertNull(mgr.groupFor("france.europe.org#443"));
 

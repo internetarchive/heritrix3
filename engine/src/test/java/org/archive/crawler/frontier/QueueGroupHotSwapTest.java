@@ -326,7 +326,7 @@ public class QueueGroupHotSwapTest {
     public void testAddThenExcludeThenLiftRoundTrip() {
         assertTrue(mgr.addMemberBySurt("g1", "eu,europa,op,"));
         assertSame(group, mgr.groupFor("eu,europa,op,"));
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,op,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,op,"));
         assertNull(mgr.groupFor("eu,europa,op,"));
         assertFalse(group.memberKeys().contains("eu,europa,op,"));
         assertTrue(mgr.addGroupMember("g1", "eu,europa,op,"));
@@ -343,7 +343,7 @@ public class QueueGroupHotSwapTest {
         assertSame(group, mgr.groupFor("eu,europa,data,"));
         assertEquals(2, group.memberKeys().size());
 
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
 
         assertNull(mgr.groupFor("eu,europa,data,"));
         assertEquals(Arrays.asList("eu,europa,commission,"),
@@ -356,8 +356,8 @@ public class QueueGroupHotSwapTest {
         // answer must not survive.
         mgr.groupFor("eu,europa,commission,");
         mgr.groupFor("eu,europa,data,");
-        mgr.excludeGroupMemberByName("g1", "eu,europa,commission,");
-        mgr.excludeGroupMemberByName("g1", "eu,europa,data,");
+        mgr.excludeGroupMember("g1", "eu,europa,commission,");
+        mgr.excludeGroupMember("g1", "eu,europa,data,");
         assertNull(mgr.groupFor("eu,europa,commission,"));
         assertNull(mgr.groupFor("eu,europa,data,"));
         assertTrue(group.memberKeys().isEmpty());
@@ -369,7 +369,7 @@ public class QueueGroupHotSwapTest {
         mgr.groupFor("eu,europa,data,");
         assertEquals(2, mgr.persistedMembership().size());
 
-        mgr.excludeGroupMemberByName("g1", "eu,europa,data,");
+        mgr.excludeGroupMember("g1", "eu,europa,data,");
 
         // only entries re-resolved after the removal may be persisted
         assertFalse(mgr.persistedMembership().containsKey("eu,europa,data,"));
@@ -380,7 +380,7 @@ public class QueueGroupHotSwapTest {
         mgr.groupFor("eu,europa,commission,");
         mgr.groupFor("eu,europa,data,");
         group.advanceRotation("eu,europa,commission,"); // pointer on data
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
         assertTrue(group.isTurn(k -> true, "eu,europa,commission,"));
     }
 
@@ -401,7 +401,7 @@ public class QueueGroupHotSwapTest {
         assertEquals(1, group.getActiveCount());
 
         // hot removal while the URI is being processed
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
         assertNull(frontier.groupFor(wq));
 
         group.setGroupMinDelayMs(4000);
@@ -476,7 +476,7 @@ public class QueueGroupHotSwapTest {
         assertEquals(1, group.getWaitingCount());
 
         // hot removal of the parked queue's member
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
         // still parked: removal must not lose it
         assertEquals(1, group.getWaitingCount());
 
@@ -501,7 +501,7 @@ public class QueueGroupHotSwapTest {
         group.acquire();
         holder.setAcquiredGroup(group);
         group.park("eu,europa,data,");
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
 
         frontier.releaseGroup(holder, now, 0);
 
@@ -517,7 +517,7 @@ public class QueueGroupHotSwapTest {
         StubQueue parked = frontier.addQueue("eu,europa,data,");
         frontier.groupFor(parked);
         group.park("eu,europa,data,");
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
 
         frontier.wakeParkedGroupQueues(System.currentTimeMillis());
 
@@ -535,7 +535,7 @@ public class QueueGroupHotSwapTest {
         holder.setAcquiredGroup(group);
         group.park("eu,europa,data,");
 
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
         frontier.retireQueue(parked);
 
         assertEquals(0, group.getWaitingCount());
@@ -591,7 +591,7 @@ public class QueueGroupHotSwapTest {
         frontier.groupFor(ready);
         frontier.readyClassQueues.put("eu,europa,data,");
 
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
 
         assertTrue(frontier.ready().contains("eu,europa,data,"));
         assertNull(frontier.groupFor(ready));
@@ -632,7 +632,7 @@ public class QueueGroupHotSwapTest {
         m.addGroup(g);
         // the "script console" removes the member right after the frontier
         // thread decided the queue matched, but before it cached the answer
-        g.afterMatch = () -> m.excludeGroupMemberByName("g1", "eu,europa,data,");
+        g.afterMatch = () -> m.excludeGroupMember("g1", "eu,europa,data,");
 
         m.groupFor("eu,europa,data,");
 
@@ -688,7 +688,7 @@ public class QueueGroupHotSwapTest {
             while (System.currentTimeMillis() < end && failure.get() == null) {
                 m.addMemberBySurt("g1", "eu,europa,op,");
                 m.addMemberByHost("g1", "op.example.com");
-                m.excludeGroupMemberByName("g1", "eu,europa,op,");
+                m.excludeGroupMember("g1", "eu,europa,op,");
             }
         } finally {
             stop.set(true);
@@ -705,7 +705,7 @@ public class QueueGroupHotSwapTest {
         frontier.groupFor(kept);
         frontier.groupFor(removed);
 
-        assertTrue(mgr.excludeGroupMemberByName("g1", "eu,europa,data,"));
+        assertTrue(mgr.excludeGroupMember("g1", "eu,europa,data,"));
 
         assertSame(group, frontier.groupFor(kept));
         assertNull(frontier.groupFor(removed));
