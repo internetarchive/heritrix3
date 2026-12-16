@@ -569,7 +569,10 @@ public class FetchHTTPTest {
         Logger.getLogger("org.apache.http.wire").setLevel(savedWireLevel);
         
         assertEquals(200000, curi.getContentLength());
-        assertTrue(curi.getFetchDuration() > 1800 && curi.getFetchDuration() < 2200);
+        // the lower bound checks the throttle; the upper bound only rules out gross over-throttling and leaves room
+        // for a slow or busy machine (the fetch alone takes up to ~3 s with half a CPU)
+        assertTrue(curi.getFetchDuration() > 1800 && curi.getFetchDuration() < 4000,
+                "fetch took " + curi.getFetchDuration() + " ms");
     }
 
     @Test
@@ -742,7 +745,9 @@ public class FetchHTTPTest {
         fetcher().process(curi);
         long elapsed = System.currentTimeMillis() - start;
         
-        assertTrue(elapsed >= 300 && elapsed < 400);
+        // the lower bound checks that the 300 ms timeout was applied; the upper bound only has to rule out waiting for
+        // the system's default connect timeout (tens of seconds) and leaves room for a slow or busy machine
+        assertTrue(elapsed >= 300 && elapsed < 3000, "connection attempt took " + elapsed + " ms");
         
         // Httpcomponents throws org.apache.http.conn.ConnectTimeoutException,
         // commons-httpclient throws java.net.SocketTimeoutException. Both are

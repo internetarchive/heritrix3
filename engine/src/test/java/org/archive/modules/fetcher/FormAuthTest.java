@@ -51,6 +51,7 @@ import org.eclipse.jetty.security.authentication.FormAuthenticator;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.security.Password;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -255,9 +256,20 @@ public class FormAuthTest {
         return authWrapper;
     }
 
+    protected Server server;
+
+    @AfterEach
+    public void stopHttpServers() throws Exception {
+        // the server binds a fixed port (7779); stop it so another run in the same JVM can bind it again
+        if (server != null) {
+            server.stop();
+            server = null;
+        }
+    }
+
     protected void startHttpServers() throws Exception {
         // server for form auth
-        Server server = new Server();
+        server = new Server();
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
