@@ -176,6 +176,27 @@ public class QueueGroupManager implements Serializable {
         return null;
     }
 
+    /** @return the group {@link #groupFor(String)} resolves to, without caching. */
+    private QueueGroup resolvedGroup(String classKey) {
+        if (classKey == null || groups == null || groups.isEmpty()) {
+            return null;
+        }
+        QueueGroup named = findNamedGroup(classKey);
+        if (named != null) {
+            return named;
+        }
+        QueueGroup cached = cache().get(classKey);
+        if (cached != null) {
+            return cached == NONE ? null : cached;
+        }
+        for (QueueGroup group : groups) {
+            if (group.matches(classKey)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
     /**
      * Re-bind the persisted {@code classKey -> group name} mapping to the live
      * {@link QueueGroup} instances after deserialization, rebuilding the
@@ -521,19 +542,26 @@ public class QueueGroupManager implements Serializable {
      * queue covered by the exclusion. The queue is still crawled.
      *
      * @return true if the exclusion was added; false if the group does not
-     *         exist, the classKey is null/empty, no queue of that name is a
-     *         member of the group, or the name is already excluded
+     *         exist, the classKey is null/empty, the classKey does not resolve
+     *         to a member of the group, or it is already covered by a name
+     *         exclusion
      */
     public synchronized boolean excludeGroupMember(String groupName,
                                                    String classKey) {
         QueueGroup g = findGroupByName(groupName);
         String base = QueueGroup.nameBase(classKey);
-        if (g == null || base == null || g.getExcludeByName().contains(base)) {
+        if (g == null || base == null) {
             return false;
         }
-        boolean member = g.matches(classKey) || g.matchesName(classKey);
+        for (String excluded : g.getExcludeByName()) {
+            if (QueueGroup.coversName(excluded, base)) {
+                return false;
+            }
+        }
+        boolean member = resolvedGroup(classKey) == g;
         for (String key : g.getGroupMembersByName()) {
-            member |= QueueGroup.coversName(base, key);
+            member |= resolvedGroup(key) == g
+                    && QueueGroup.coversName(base, key);
         }
         for (String key : g.memberKeys()) {
             member |= QueueGroup.coversName(base, key);

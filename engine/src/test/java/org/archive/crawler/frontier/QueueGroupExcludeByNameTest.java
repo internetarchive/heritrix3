@@ -210,6 +210,36 @@ public class QueueGroupExcludeByNameTest {
     }
 
     @Test
+    public void cannotExcludeAQueueResolvedToAnEarlierGroup() {
+        QueueGroup first = new QueueGroup("first");
+        first.setGroupMembersByRegex(
+                Arrays.asList(Pattern.compile(".*\\.europe\\.org")));
+        QueueGroup second = new QueueGroup("second");
+        second.setGroupMembersByRegex(
+                Arrays.asList(Pattern.compile(".*\\.europe\\.org")));
+        QueueGroupManager manager = new QueueGroupManager();
+        manager.addGroup(first);
+        manager.addGroup(second);
+
+        assertSame(first, manager.groupFor("france.europe.org#443"));
+
+        assertFalse(manager.excludeGroupMember("second", "france.europe.org#443"));
+        assertTrue(second.getExcludeByName().isEmpty());
+    }
+
+    @Test
+    public void cannotExcludeASubDomainAlreadyCoveredByAnExclusion() {
+        mgr.groupFor("france.europe.org#443");
+        mgr.groupFor("api.france.europe.org#443");
+        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
+        java.util.List<String> exclusions = new java.util.ArrayList<String>(
+                group.getExcludeByName());
+
+        assertFalse(mgr.excludeGroupMember("europe", "api.france.europe.org#443"));
+        assertEquals(exclusions, group.getExcludeByName());
+    }
+
+    @Test
     public void excludingFromAGroupThatDoesNotExistReturnsFalse() {
         mgr.groupFor("france.europe.org#443");
 
