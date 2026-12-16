@@ -124,6 +124,11 @@ public class QueueGroupManager implements Serializable {
         if (persistedMembership != null) {
             persistedMembership.clear();
         }
+        if (groups != null) {
+            for (QueueGroup group : groups) {
+                group.forgetAllMembers();
+            }
+        }
     }
 
     /**
@@ -153,6 +158,19 @@ public class QueueGroupManager implements Serializable {
         for (QueueGroup g : groups) {
             if (name.equals(g.getName())) {
                 return g;
+            }
+        }
+        return null;
+    }
+
+    /** @return the first group explicitly containing this exact classKey. */
+    private QueueGroup findNamedGroup(String classKey) {
+        if (classKey == null || groups == null) {
+            return null;
+        }
+        for (QueueGroup group : groups) {
+            if (group.matchesName(classKey)) {
+                return group;
             }
         }
         return null;
@@ -201,6 +219,13 @@ public class QueueGroupManager implements Serializable {
     public QueueGroup groupFor(String classKey) {
         if (classKey == null || groups == null || groups.isEmpty()) {
             return null;
+        }
+        synchronized (this) {
+            QueueGroup named = findNamedGroup(classKey);
+            if (named != null) {
+                commit(classKey, named);
+                return named;
+            }
         }
         QueueGroup cached = cache().get(classKey);
         if (cached != null) {
@@ -260,6 +285,13 @@ public class QueueGroupManager implements Serializable {
         String classKey = curi.getClassKey();
         if (classKey == null) {
             return null;
+        }
+        synchronized (this) {
+            QueueGroup named = findNamedGroup(classKey);
+            if (named != null) {
+                commit(classKey, named);
+                return named;
+            }
         }
         QueueGroup cached = cache().get(classKey);
         if (cached != null && cached != NONE) {
@@ -394,9 +426,9 @@ public class QueueGroupManager implements Serializable {
      * lifted; otherwise it must not already belong to a group. It joins the
      * rotation at once.
      *
-     * <p>The attachment lives in the resolution cache and in the persisted
-     * membership: like any other resolution, it is forgotten when the groups
-     * or matchers are changed with a method that clears the cache.</p>
+     * <p>The exact name is also stored in the group, so the attachment survives
+     * cache invalidations and serialization. Runtime changes are not written
+     * back to the crawler beans configuration.</p>
      *
      * @return true if the queue was attached; false if the group does not
      *         exist, the queue name is null/empty, the queue is unknown, the
@@ -431,7 +463,8 @@ public class QueueGroupManager implements Serializable {
                 return false;
             }
             for (QueueGroup other : groups) {
-                if (other.memberKeys().contains(queueName)) {
+                if (other.memberKeys().contains(queueName)
+                        || other.getGroupMembersByName().contains(queueName)) {
                     return false;
                 }
             }
@@ -441,6 +474,9 @@ public class QueueGroupManager implements Serializable {
             }
         }
         g.getSuspendedMembers().remove(queueName);
+        if (!g.getGroupMembersByName().contains(queueName)) {
+            g.getGroupMembersByName().add(queueName);
+        }
         commit(queueName, g);
         return true;
     }
@@ -474,7 +510,10 @@ public class QueueGroupManager implements Serializable {
         if (g == null || base == null || g.getExcludeByName().contains(base)) {
             return false;
         }
-        boolean member = g.matches(classKey);
+        boolean member = g.matches(classKey) || g.matchesName(classKey);
+        for (String key : g.getGroupMembersByName()) {
+            member |= QueueGroup.coversName(base, key);
+        }
         for (String key : g.memberKeys()) {
             member |= QueueGroup.coversName(base, key);
         }
@@ -486,6 +525,8 @@ public class QueueGroupManager implements Serializable {
             return false;
         }
         g.excludeByName.add(base);
+        g.getGroupMembersByName().removeIf(
+                key -> QueueGroup.coversName(base, key));
         g.getSuspendedMembers().addAll(afterExclusionAdded(g, base));
         return true;
     }
@@ -533,8 +574,16 @@ public class QueueGroupManager implements Serializable {
      */
     protected List<String> afterExclusionAdded(QueueGroup group, String base) {
         List<String> excluded = new ArrayList<String>();
-        for (String key : group.memberKeys()) {
+        for (String key : new ArrayList<String>(group.getGroupMembersByName())) {
             if (QueueGroup.coversName(base, key)) {
+                if (!excluded.contains(key)) {
+                    excluded.add(key);
+                }
+                group.getGroupMembersByName().remove(key);
+            }
+        }
+        for (String key : group.memberKeys()) {
+            if (QueueGroup.coversName(base, key) && !excluded.contains(key)) {
                 excluded.add(key);
             }
         }

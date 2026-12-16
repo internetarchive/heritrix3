@@ -166,6 +166,7 @@ Each `QueueGroup` supports the following properties:
 | `groupMembersByRegex`  | List<Pattern>  | empty   | Full regex match against the host part of the classKey.                 |
 | `groupMembersBySurt`   | List<String>   | empty   | SURT syntax, e.g. `(eu,europa,`; matched on the SURT form of the host, whatever the policy. |
 | `groupMembersByDecideRule` | DecideRule | none    | A `DecideRule` evaluated against the real `CrawlURI`; `ACCEPT` means member (policy-independent). |
+| `groupMembersByName`  | List<String>   | empty   | Exact `classKey`; takes precedence over matchers and configured exclusions. `excludeGroupMember` can remove it. |
 
 A queue belongs to
 the group if it matches **any** member declaration.
@@ -359,26 +360,38 @@ Heritrix scripting console, through the `QueueGroupManager` bean:
 
 | Method                                        | Effect                                                   |
 |-----------------------------------------------|----------------------------------------------------------|
-| `addHostMember(group, host)`                  | adds an exact-host matcher to the group                  |
-| `addRegexMember(group, regex)`                | adds a regex matcher to the group                        |
-| `addSurtMember(group, surtPrefix)`            | adds a SURT-prefix matcher to the group                  |
-| `removeHostMember(group, host)`               | removes an exact-host matcher from the group             |
-| `removeRegexMember(group, regex)`             | removes a regex matcher, identified by its pattern string |
-| `removeSurtMember(group, surtPrefix)`         | removes a SURT-prefix matcher from the group             |
+| `addMemberByHost(group, host)`                | adds an exact-host matcher to the group                  |
+| `addMemberByRegex(group, regex)`               | adds a regex matcher to the group                        |
+| `addMemberBySurt(group, surtPrefix)`           | adds a SURT matcher to the group                         |
+| `addGroupMember(group, classKey)`              | attaches a known queue by its exact `classKey`           |
+| `excludeGroupMember(group, classKey)`            | excludes that name and, depending on its form, subdomains |
 
-Each method returns `true` if the group exists (and, for `remove*`, if the
-matcher was actually present), and `false` otherwise (unknown group, unknown
-matcher or `null` value: nothing is changed).
+The `addMemberBy…` methods return `false` if the group does not exist or the
+matcher is already present. `addGroupMember` requires a queue already known to
+the manager and not yet grouped (unless a name exclusion in the target group is
+lifted); `excludeGroupMember` returns `true` when an exclusion was added.
+These member-mutation methods can be called from the Groovy scripting console.
 
 ```groovy
 def mgr = appCtx.getBean("queueGroups")
 
-// stop treating data.europa.eu as part of the "europa_eu_sites" group
-println mgr.removeSurtMember("europa_eu_sites", "eu,europa,data,")
+// Register a known, currently ungrouped queue, then attach it by exact name.
+def key = "www.example.org#443"
+mgr.groupFor(key)
+println mgr.addGroupMember("example_sites", key)
+
+// Exclude the queue from this group, regardless of its matchers.
+println mgr.excludeGroupMember("example_sites", key)
+
+// Explicitly reattach it; this also lifts the covering name exclusion.
+println mgr.addGroupMember("example_sites", key)
 ```
 
-For `removeRegexMember`, pass exactly the same pattern string as the one that was
-declared (e.g. `.*\.europa\.eu`).
+Names are exact `classKey` values produced by the queue assignment policy; they
+do not accept wildcards or prefixes. An `addGroupMember` attachment remains in
+the `QueueGroup` object through cache invalidations and is serialized with the
+group, but is not written to the crawl configuration. To recreate it from a job
+configuration, add the value to the bean's `groupMembersByName` list.
 
 ### Reset a stuck group gate
 
@@ -435,10 +448,10 @@ its group membership changes.
 
 > **Limitations**
 >
-> - Runtime changes are **not persisted in the crawl configuration**: they
->   apply to the running job only. After a restart, the groups are rebuilt from
->   the `queueGroups` bean as declared in the crawler beans file (edit it to make
->   a change permanent).
+> - Runtime changes are **not written to the crawl configuration**. An
+>   `addGroupMember` attachment remains serialized with its `QueueGroup` object
+>   and survives cache invalidations, but to include it in a new job, declare it
+>   in the bean's `groupMembersByName` list.
 > - `groupMembersByDecideRule` cannot be edited this way. Membership obtained
 >   through a `DecideRule` is re-evaluated against a real `CrawlURI`, so after a
 >   cache invalidation it is only re-established the next time a URI of that
@@ -475,6 +488,7 @@ than grouping queues of differing precedence together.
 | `groupMembersByHost`   | host part (exact)       | host-based (e.g. `HostnameQueueAssignmentPolicy`)         |
 | `groupMembersByRegex`  | host part (full match)  | host-based (e.g. `HostnameQueueAssignmentPolicy`)         |
 | `groupMembersByDecideRule` | the real `CrawlURI`  | any policy (resolved at enqueue, cached per classKey)    |
+| `groupMembersByName`   | complete `classKey` (exact) | any policy; useful for a specific queue |
 
 If a member declaration never matches, check that its style is consistent with
 the classKey format produced by your active `queueAssignmentPolicy`

@@ -62,8 +62,10 @@ import org.archive.modules.deciderules.DecideRule;
  * rotation treats all members as equivalent regardless of their precedence.</p>
  *
  * <p>Members are matched against a queue's {@code classKey}. A member can be
- * declared in three separate, dedicated lists:</p>
+ * declared in one of four separate, dedicated properties:</p>
  * <ul>
+ *   <li><b>{@link #groupMembersByName}</b>: exact {@code classKey} match,
+ *       taking precedence over the other groups and matchers;</li>
  *   <li><b>{@link #groupMembersByHost}</b> (e.g. {@code european-union.europa.eu}):
  *       exact host match;</li>
  *   <li><b>{@link #groupMembersByRegex}</b> (e.g. {@code .*\.europa\.eu}): full
@@ -81,6 +83,9 @@ import org.archive.modules.deciderules.DecideRule;
  *       classKey-only lookups keep returning the same group.</li>
  * </ul>
  *
+ * <p>An exact name match is only vetoed by a runtime exclusion by name;
+ * configured host, regex and SURT exclusions do not override it.</p>
+ *
  * <p><b>Exclusions:</b> three further lists ({@link #excludeGroupMembersByHost},
  * {@link #excludeGroupMembersByRegex}, {@link #excludeGroupMembersBySurt}) <i>veto</i> a queue. Host
  * and regex use the same matching rules as the member lists; the SURT
@@ -96,6 +101,10 @@ public class QueueGroup implements Serializable {
 
     /** Human-readable, unique name of the group (e.g. "europa_eu"). */
     protected String name;
+
+    /** Exact queue classKeys, used for persistent/manual membership. */
+    protected List<String> groupMembersByName =
+            new CopyOnWriteArrayList<String>();
 
     /*
      * The matcher lists are modified at runtime (scripting console) while the
@@ -223,6 +232,9 @@ public class QueueGroup implements Serializable {
         if (excludeByName == null) {
             excludeByName = new CopyOnWriteArrayList<String>();
         }
+        if (groupMembersByName == null) {
+            groupMembersByName = new CopyOnWriteArrayList<String>();
+        }
         discoveredMembers = new java.util.LinkedHashSet<String>();
         waitingMembers = new java.util.LinkedHashSet<String>();
         suspendedMembers = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -238,6 +250,22 @@ public class QueueGroup implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public List<String> getGroupMembersByName() {
+        return groupMembersByName;
+    }
+
+    public void setGroupMembersByName(List<String> groupMembersByName) {
+        java.util.Set<String> unique = new java.util.LinkedHashSet<String>();
+        if (groupMembersByName != null) {
+            for (String member : groupMembersByName) {
+                if (member != null && !member.trim().isEmpty()) {
+                    unique.add(member.trim());
+                }
+            }
+        }
+        this.groupMembersByName = new CopyOnWriteArrayList<String>(unique);
     }
 
     public List<String> getGroupMembersByHost() {
@@ -543,6 +571,25 @@ public class QueueGroup implements Serializable {
     }
 
     /**
+     * @return true if this group explicitly contains the exact classKey and
+     *         that name is not excluded at runtime
+     */
+    boolean matchesName(String classKey) {
+        if (classKey == null || groupMembersByName == null
+                || !groupMembersByName.contains(classKey)) {
+            return false;
+        }
+        if (excludeByName != null) {
+            for (String base : excludeByName) {
+                if (coversName(base, classKey)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * SURT matching, shared by {@link #groupMembersBySurt} and {@link
      * #excludeGroupMembersBySurt}. {@code value} is written in SURT syntax ({@code
      * (org,europe,france,}, {@code http://(org,europe,france,)} or {@code
@@ -579,6 +626,9 @@ public class QueueGroup implements Serializable {
         if (curi == null) {
             return false;
         }
+        if (matchesName(curi.getClassKey())) {
+            return true;
+        }
         if (isExcluded(curi.getClassKey())) {
             return false;
         }
@@ -594,7 +644,13 @@ public class QueueGroup implements Serializable {
      *         given classKey.
      */
     public boolean matches(String classKey) {
-        if (classKey == null || isExcluded(classKey)) {
+        if (classKey == null) {
+            return false;
+        }
+        if (matchesName(classKey)) {
+            return true;
+        }
+        if (isExcluded(classKey)) {
             return false;
         }
         if (groupMembersByHost != null) {
@@ -828,6 +884,14 @@ public class QueueGroup implements Serializable {
             rotationIndex = 0;
         }
         return removed;
+    }
+
+    /** Clear all concrete members from the round-robin rotation. */
+    synchronized void forgetAllMembers() {
+        if (discoveredMembers != null) {
+            discoveredMembers.clear();
+        }
+        rotationIndex = 0;
     }
 
     /**
