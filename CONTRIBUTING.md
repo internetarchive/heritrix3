@@ -26,11 +26,13 @@ If there's no existing issue, file a new one.
 
 You can submit a [pull request on GitHub](https://github.com/internetarchive/heritrix3/pulls) against the `master` branch. For small changes, opening a pull request directly is acceptable, but to get earlier feedback for larger changes or discuss approaches please file an [issue first](https://github.com/internetarchive/heritrix3/issues).
 
+If you'd like to work on an issue someone else opened, first comment on it to explain how you plan to implement it. This gives maintainers a chance to give feedback and avoids several people duplicating effort.
+
 Before submitting please self-review your pull request. Avoid unnecessary changes such as code reformatting or touching unrelated parts of the codebase. When making a large set of changes please break them up into a set of commits so that they can be more easily reviewed.
 
 If you're using AI assistance please manually review and tidy up your changes. You're responsible for every change you submit and should understand it well enough to be able to explain it.
 
-A maintainer will review your pull request and either merge it or ask for changes. Pull requests that don't fit with the direction of the project may be rejected.
+A maintainer will review your pull request and may give feedback, ask for changes or merge it as is. Pull requests that don't fit with the direction of the project or are superseded by other changes may be closed. Sometimes a maintainer may implement the change themselves instead.
 
 Heritrix is maintained by a small group, so reviews may take some time. If a pull request hasn't had a response after a couple of weeks, feel free to ask for an update.
 
