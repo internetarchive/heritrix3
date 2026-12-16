@@ -36,7 +36,7 @@ public class QueueGroupCreateGroupTest {
         String queueName = "new.example.org#443";
         assertNull(manager.groupFor(queueName));
 
-        QueueGroup created = manager.createGroup("runtime");
+        QueueGroup created = manager.createQueueGroup("runtime");
 
         assertSame(created, manager.getGroups().get(1));
         assertTrue(created.memberKeys().isEmpty());
@@ -54,7 +54,7 @@ public class QueueGroupCreateGroupTest {
         String queueName = "member.example.org#443";
         assertSame(existing, manager.groupFor(queueName));
 
-        assertNotNull(manager.createGroup("runtime"));
+        assertNotNull(manager.createQueueGroup("runtime"));
 
         assertSame(existing, manager.groupFor(queueName));
         assertTrue(existing.memberKeys().contains(queueName));
@@ -66,7 +66,7 @@ public class QueueGroupCreateGroupTest {
         assertTrue(manager.getGroups().isEmpty());
         assertNull(manager.groupFor("new.example.org#443"));
 
-        QueueGroup created = manager.createGroup("runtime");
+        QueueGroup created = manager.createQueueGroup("runtime");
 
         assertSame(created, manager.getGroups().get(0));
         assertNull(manager.groupFor("new.example.org#443"));
@@ -79,10 +79,10 @@ public class QueueGroupCreateGroupTest {
         QueueGroupManager manager = new QueueGroupManager();
         manager.addGroup(new QueueGroup("existing"));
 
-        assertNull(manager.createGroup(null));
-        assertNull(manager.createGroup(""));
-        assertNull(manager.createGroup("  \t"));
-        assertNull(manager.createGroup("existing"));
+        assertNull(manager.createQueueGroup(null));
+        assertNull(manager.createQueueGroup(""));
+        assertNull(manager.createQueueGroup("  \t"));
+        assertNull(manager.createQueueGroup("existing"));
 
         assertEquals(1, manager.getGroups().size());
     }

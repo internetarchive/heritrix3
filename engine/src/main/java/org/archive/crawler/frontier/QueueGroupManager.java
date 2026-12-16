@@ -339,7 +339,7 @@ public class QueueGroupManager implements Serializable {
      * @return the new group, or {@code null} if the name is null, blank or
      *         already in use
      */
-    public synchronized QueueGroup createGroup(String name) {
+    public synchronized QueueGroup createQueueGroup(String name) {
         if (name == null || name.trim().isEmpty()
                 || findGroupByName(name) != null) {
             return null;
