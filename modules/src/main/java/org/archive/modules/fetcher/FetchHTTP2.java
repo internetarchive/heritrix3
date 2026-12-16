@@ -43,12 +43,14 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.ClientConnectionFactoryOverHTTP2;
 import org.eclipse.jetty.http3.client.HTTP3Client;
+import org.eclipse.jetty.http3.client.HTTP3ClientQuicConfiguration;
 import org.eclipse.jetty.http3.client.transport.ClientConnectionFactoryOverHTTP3;
 import org.eclipse.jetty.io.ClientConnectionFactory;
 import org.eclipse.jetty.io.ClientConnector;
 import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.io.EndPoint;
-import org.eclipse.jetty.quic.client.ClientQuicConfiguration;
+import org.eclipse.jetty.quic.quiche.client.QuicheClientQuicConfiguration;
+import org.eclipse.jetty.quic.quiche.client.QuicheTransport;
 import org.eclipse.jetty.quic.quiche.jna.LibQuiche;
 import org.eclipse.jetty.util.Promise;
 import org.eclipse.jetty.util.SocketAddressResolver;
@@ -145,9 +147,10 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         // HTTP/3: jetty can't auto-negotiate it, so we make it the lowest priority here
         // but later use request.version(HTTP3) for servers that have sent us an Alt-Svc header
         if (useHTTP3) {
-            var quicConfig = new ClientQuicConfiguration(sslContextFactory, null);
+            var quicConfig = HTTP3ClientQuicConfiguration.configure(new QuicheClientQuicConfiguration());
             var http3Client = new HTTP3Client(quicConfig, connector);
-            connectionFactories.add(new ClientConnectionFactoryOverHTTP3.HTTP3(http3Client));
+            connectionFactories.add(new ClientConnectionFactoryOverHTTP3.HTTP3(http3Client,
+                    new QuicheTransport(quicConfig)));
         }
 
         var transport = new HttpClientTransportHttp11Fallback(connector, connectionFactories.toArray(new ClientConnectionFactory.Info[0]));
@@ -166,7 +169,8 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     /**
      * Resolves a socket address using the ServerCache (instead of a live DNS query).
      */
-    protected void resolveSocketAddress(String host, int port, Promise<List<InetSocketAddress>> promise) {
+    protected void resolveSocketAddress(String host, int port, Map<String, Object> context,
+                                        Promise<List<InetSocketAddress>> promise) {
         CrawlHost crawlHost = serverCache.getHostFor(host);
         if (crawlHost != null && crawlHost.getIP() != null) {
             var ip = crawlHost.getIP();
@@ -185,7 +189,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         } else {
             // If we don't have a cached IP address, fallback to the default async resolver.
             new SocketAddressResolver.Async(httpClient.getExecutor(), httpClient.getScheduler(),
-                    httpClient.getAddressResolutionTimeout()).resolve(host, port, promise);
+                    httpClient.getAddressResolutionTimeout()).resolve(host, port, context, promise);
         }
     }
 
@@ -814,18 +818,13 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         }
 
         @Override
-        protected Connection newNegotiatedConnection(EndPoint endPoint, Map<String, Object> context) throws IOException {
-            try {
-                String protocol = ((ALPNClientConnection) endPoint.getConnection()).getProtocol();
-                if (protocol == null) { // ALPN not supported
-                    return HttpClientConnectionFactory.HTTP11.getClientConnectionFactory()
-                            .newConnection(endPoint, context);
-                }
-            } catch (Throwable t) {
-                connectFailed(context, t);
-                throw t;
+        public Connection newConnection(EndPoint endPoint, Map<String, Object> context) throws IOException {
+            if (endPoint.getConnection() instanceof ALPNClientConnection alpn && alpn.getProtocol() == null) {
+                // ALPN not supported
+                return HttpClientConnectionFactory.HTTP11.getClientConnectionFactory()
+                        .newConnection(endPoint, context);
             }
-            return super.newNegotiatedConnection(endPoint, context);
+            return super.newConnection(endPoint, context);
         }
     }
 }
