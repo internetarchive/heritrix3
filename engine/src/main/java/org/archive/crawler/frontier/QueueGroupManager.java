@@ -328,6 +328,27 @@ public class QueueGroupManager implements Serializable {
 
     // ---- runtime CRUD (scripting console) ----
 
+    /**
+     * Create an empty group at runtime. Queues can be attached to it later
+     * with {@link #addGroupMember(String, String)}.
+     *
+     * <p>If this manager previously had no groups, a queue must be resolved
+     * after this group is created before it can be attached by name, because
+     * lookups made while there are no groups are not cached.</p>
+     *
+     * @return the new group, or {@code null} if the name is null, blank or
+     *         already in use
+     */
+    public synchronized QueueGroup createGroup(String name) {
+        if (name == null || name.trim().isEmpty()
+                || findGroupByName(name) != null) {
+            return null;
+        }
+        QueueGroup group = new QueueGroup(name);
+        groups.add(group);
+        return group;
+    }
+
     public synchronized QueueGroup addGroup(QueueGroup group) {
         if (group != null) {
             List<QueueGroup> newGroups = new ArrayList<QueueGroup>(groups);
