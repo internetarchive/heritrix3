@@ -210,6 +210,32 @@ public class QueueGroupExcludeByNameTest {
     }
 
     @Test
+    public void excludingFromAGroupThatDoesNotExistReturnsFalse() {
+        mgr.groupFor("france.europe.org#443");
+
+        assertFalse(mgr.excludeGroupMember("nope", "france.europe.org#443"));
+        assertFalse(mgr.excludeGroupMember(null, "france.europe.org#443"));
+        assertFalse(mgr.excludeGroupMember("", "france.europe.org#443"));
+        // group names are case-sensitive
+        assertFalse(mgr.excludeGroupMember("Europe", "france.europe.org#443"));
+        // nothing changed
+        assertTrue(group.getExcludeByName().isEmpty());
+        assertSame(group, mgr.groupFor("france.europe.org#443"));
+
+        // a group removed at runtime no longer exists
+        assertTrue(mgr.removeGroup("europe"));
+        assertFalse(mgr.excludeGroupMember("europe", "france.europe.org#443"));
+        assertTrue(group.getExcludeByName().isEmpty());
+        assertFalse(mgr.removeGroup("europe"));
+
+        // a manager without any group
+        QueueGroupManager empty = new QueueGroupManager();
+        assertFalse(empty.excludeGroupMember("europe", "france.europe.org#443"));
+        empty.setGroups(null);
+        assertFalse(empty.excludeGroupMember("europe", "france.europe.org#443"));
+    }
+
+    @Test
     public void aQueueNotYetDiscoveredButSelectedByAMatcherCanBeExcluded() {
         assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
 
