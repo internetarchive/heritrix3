@@ -625,22 +625,23 @@ public class QueueGroupHotSwapTest {
     }
 
     @Test
-    public void testRemovalDuringResolutionDoesNotLeaveStaleGroupInCache() {
+    public void testExclusionDuringFirstResolutionDoesNotRemoveUnknownQueue() {
         QueueGroupManager m = new QueueGroupManager();
         HookGroup g = new HookGroup("g1");
         g.setGroupMembersBySurt(Arrays.asList("eu,europa,data,"));
         m.addGroup(g);
-        // the "script console" removes the member right after the frontier
-        // thread decided the queue matched, but before it cached the answer
-        g.afterMatch = () -> m.excludeGroupMember("g1", "eu,europa,data,");
+        boolean[] excluded = { true };
+        // The queue is not known to the manager until the first resolution is
+        // committed, so an exclusion during matching must be refused.
+        g.afterMatch = () -> excluded[0] =
+                m.excludeGroupMember("g1", "eu,europa,data,");
 
-        m.groupFor("eu,europa,data,");
+        assertSame(g, m.groupFor("eu,europa,data,"));
 
-        assertNull(m.groupFor("eu,europa,data,"),
-                "a stale positive answer must not survive the removal");
-        assertTrue(g.memberKeys().isEmpty(),
-                "a stale member must not stay in the rotation");
-        assertFalse(m.persistedMembership().containsKey("eu,europa,data,"));
+        assertFalse(excluded[0]);
+        assertSame(g, m.groupFor("eu,europa,data,"));
+        assertTrue(g.memberKeys().contains("eu,europa,data,"));
+        assertTrue(m.persistedMembership().containsKey("eu,europa,data,"));
     }
 
     @Test

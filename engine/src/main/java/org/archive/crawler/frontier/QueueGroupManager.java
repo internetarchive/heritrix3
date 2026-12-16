@@ -535,16 +535,17 @@ public class QueueGroupManager implements Serializable {
      * that host ({@code www.x.fr}, {@code www.x.fr#443},
      * {@code www.x.fr#8080}, {@code www.x.fr+2}...) and of its sub-domains
      * ({@code api.www.x.fr#443}...).
-     * The queue must currently be a member of the group. It leaves the
+     * The queue must already be known as a member of the group, either by an
+     * explicit name, a current membership, or the manager cache. It leaves the
      * rotation at once and is resolved again: it may fall into a later group,
      * or none. It stays out of this group, whatever the matchers and the
      * DecideRule say, until {@link #addGroupMember} explicitly attaches a
      * queue covered by the exclusion. The queue is still crawled.
      *
      * @return true if the exclusion was added; false if the group does not
-     *         exist, the classKey is null/empty, the classKey does not resolve
-     *         to a member of the group, or it is already covered by a name
-     *         exclusion
+     *         exist, the classKey is null/empty, the classKey is not already
+     *         known as a member of the group, or it is already covered by a
+     *         name exclusion
      */
     public synchronized boolean excludeGroupMember(String groupName,
                                                    String classKey) {
@@ -558,7 +559,7 @@ public class QueueGroupManager implements Serializable {
                 return false;
             }
         }
-        boolean member = resolvedGroup(classKey) == g;
+        boolean member = false;
         for (String key : g.getGroupMembersByName()) {
             member |= resolvedGroup(key) == g
                     && QueueGroup.coversName(base, key);

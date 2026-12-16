@@ -266,10 +266,15 @@ public class QueueGroupExcludeByNameTest {
     }
 
     @Test
-    public void aQueueNotYetDiscoveredButSelectedByAMatcherCanBeExcluded() {
-        assertTrue(mgr.excludeGroupMember("europe", "france.europe.org#443"));
+    public void aQueueNotYetDiscoveredButSelectedByAMatcherCannotBeExcluded() {
+        String classKey = "france.europe.org#443";
 
-        assertNull(mgr.groupFor("france.europe.org#443"));
+        assertFalse(mgr.excludeGroupMember("europe", classKey));
+        assertTrue(group.getExcludeByName().isEmpty());
+
+        assertSame(group, mgr.groupFor(classKey));
+        assertTrue(mgr.excludeGroupMember("europe", classKey));
+        assertNull(mgr.groupFor(classKey));
     }
 
     @Test
