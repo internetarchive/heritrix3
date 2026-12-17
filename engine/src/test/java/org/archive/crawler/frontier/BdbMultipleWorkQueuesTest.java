@@ -19,6 +19,7 @@
 package org.archive.crawler.frontier;
 
 import com.sleepycat.je.Database;
+import com.sleepycat.je.DatabaseEntry;
 import com.sleepycat.je.DatabaseException;
 import com.sleepycat.je.EnvironmentConfig;
 import com.sleepycat.je.tree.Key;
@@ -42,6 +43,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -172,7 +174,22 @@ public class BdbMultipleWorkQueuesTest {
     }
 
     @Test
-    public void testThreadInterrupt() throws InterruptedException, IOException {
+    public void testGetFromEmptyQueueFollowedByAnotherQueue() throws IOException {
+        byte[] emptyOrigin = BdbMultipleWorkQueues.calculateOriginKey("aaa");
+        byte[] fullOrigin = BdbMultipleWorkQueues.calculateOriginKey("bbb");
+        pendingUris.addCap(emptyOrigin);
+        pendingUris.addCap(fullOrigin);
+        CrawlURI curi = makeCrawlURI("http://example.com/");
+        curi.setClassKey("bbb");
+        pendingUris.put(curi, false);
+
+        DatabaseEntry key = new DatabaseEntry(emptyOrigin);
+        assertNull(pendingUris.get(key));
+        assertNotNull(pendingUris.get(new DatabaseEntry(fullOrigin)));
+    }
+
+    @Test
+    public void testThreadInterrupt()throws InterruptedException, IOException {
         MockToeThread mockToeThread = new MockToeThread(this.pendingUris, makeCrawlURI("http://www.archive.org"));
 
         mockToeThread.start();

@@ -266,6 +266,10 @@ public class BdbMultipleWorkQueues {
                     + BdbWorkQueue.getPrefixClassKey(headKey.getData()));
             return null;
         }
+        if (result.getSize() == 0) {
+            // the queue is empty and this is the next queue's cap entry
+            return null;
+        }
 
         try {
             retVal = (CrawlURI) crawlUriBinding.entryToObject(result);
