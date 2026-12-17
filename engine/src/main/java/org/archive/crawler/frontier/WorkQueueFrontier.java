@@ -545,11 +545,6 @@ implements Closeable,
         }
     }
     /**
-     * Restore a retired queue to the 'inactive' state. 
-     * 
-     * @param q
-     */
-    /**
      * Retire a queue whose count says it holds URIs but which gave none, so
      * that it doesn't stay in process forever.
      */
@@ -560,6 +555,11 @@ implements Closeable,
         wq.makeDirty();
     }
 
+    /**
+     * Restore a retired queue to the 'inactive' state.
+     *
+     * @param q
+     */
     private void unretireQueue(WorkQueue q) {
 //        assert Thread.currentThread() == managerThread;
 
@@ -687,6 +687,7 @@ implements Closeable,
                                 + readyQ.shortReportLegend() + "\n"
                                 + readyQ.shortReportLine() + "\n");
                         retireUnreadableQueue(readyQ);
+                        readyQ = null;
                         break returnauri;
                     }
                     
