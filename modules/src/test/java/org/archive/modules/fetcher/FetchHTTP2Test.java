@@ -59,6 +59,7 @@ import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
@@ -172,7 +173,7 @@ public class FetchHTTP2Test {
         assertEquals(200, curi.getFetchStatus());
         assertEquals(CrawlURI.FetchType.HTTP_GET, curi.getFetchType());
         assertEquals(12, curi.getContentLength());
-        assertEquals("text/html; charset=UTF-8", curi.getContentType());
+        assertEquals("text/html; charset=utf-8", curi.getContentType());
         assertEquals("UTF-8", curi.getRecorder().getCharset().name());
         assertEquals(Inet4Address.getLoopbackAddress().getHostAddress(), curi.getServerIP());
         assertEquals("Hello World!", curi.getRecorder().getContentReplayPrefixString(100));
@@ -254,7 +255,8 @@ public class FetchHTTP2Test {
             fetcher.stop();
             fetcher = new FetchHTTP2(serverCache, cookieStore) {
                 @Override
-                protected void resolveSocketAddress(String host, int port, Promise<List<InetSocketAddress>> promise) {
+                protected void resolveSocketAddress(String host, int port, Map<String, Object> context,
+                                                    Promise<List<InetSocketAddress>> promise) {
                     if (socksHost.equals(host) && socksPort == port) {
                         promise.succeeded(List.of(new InetSocketAddress(Inet4Address.getLoopbackAddress(), port)));
                     } else {
@@ -375,7 +377,7 @@ public class FetchHTTP2Test {
                 }
 
                 @Override
-                protected void resolveSocketAddress(String host, int port,
+                protected void resolveSocketAddress(String host, int port, Map<String, Object> context,
                                                     Promise<List<InetSocketAddress>> promise) {
                     var connector = port == 80 || port == 8080 ? httpConnector : httpsConnector;
                     promise.succeeded(List.of(new InetSocketAddress(loopback,
