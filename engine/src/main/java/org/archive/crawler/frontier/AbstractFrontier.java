@@ -454,9 +454,12 @@ public abstract class AbstractFrontier
         CrawlURI crawlable = null;
         while(crawlable==null) {
             outboundLock.readLock().lockInterruptibly();
-            // try filling outbound until we get something to work on
-            crawlable = findEligibleURI();
-            outboundLock.readLock().unlock();
+            try {
+                // try filling outbound until we get something to work on
+                crawlable = findEligibleURI();
+            } finally {
+                outboundLock.readLock().unlock();
+            }
         }
         return crawlable;
     }

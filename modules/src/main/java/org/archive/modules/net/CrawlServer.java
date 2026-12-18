@@ -38,6 +38,7 @@ import org.archive.bdb.AutoKryo;
 import org.archive.modules.CrawlURI;
 import org.archive.modules.credential.Credential;
 import org.archive.modules.fetcher.FetchStats;
+import org.archive.modules.processor.Soft404Detector;
 import org.archive.net.UURI;
 import org.archive.net.UURIFactory;
 import org.archive.util.IdentityCacheable;
@@ -80,6 +81,8 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
 
     protected int http3Port;
     protected long http3Expiry;
+
+    protected Soft404Detector.State soft404State;
 
     /**
      * Creates a new CrawlServer object.
@@ -253,6 +256,14 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
 		return validRobots;
 	}
 
+    /**
+     * Soft 404 detection state, maintained by Soft404Detector. Created when first requested.
+     */
+    public synchronized Soft404Detector.State getSoft404State() {
+        if (soft404State == null) soft404State = new Soft404Detector.State();
+        return soft404State;
+    }
+
     public synchronized void clearAltSvc() {
         http3Port = 0;
         http3Expiry = 0;
@@ -282,6 +293,14 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
             return 0;
         }
         return http3Port;
+    }
+
+    /**
+     * @return time in milliseconds since epoch to stop using the HTTP/3
+     *         alt-svc port, or 0 if none is set.
+     */
+    public synchronized long getHttp3AltSvcExpiry() {
+        return http3Expiry;
     }
 
     /**
@@ -354,6 +373,7 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
         kryo.register(CrawlServer.class);
         kryo.autoregister(FetchStats.class); 
         kryo.autoregister(Robotstxt.class);
+        kryo.autoregister(Soft404Detector.State.class);
     }
     
     //

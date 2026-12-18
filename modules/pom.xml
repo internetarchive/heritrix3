@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>org.archive</groupId>
 		<artifactId>heritrix</artifactId>
-		<version>3.18.1-SNAPSHOT</version>
+		<version>3.20.1-SNAPSHOT</version>
 	</parent>
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>org.archive.heritrix</groupId>
@@ -55,6 +55,10 @@
 		<dependency>
 			<groupId>org.eclipse.jetty.http3</groupId>
 			<artifactId>jetty-http3-client-transport</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty.quic</groupId>
+			<artifactId>jetty-quic-quiche-client</artifactId>
 			<exclusions>
 				<!-- Don't ship the quiche native library by default as it's very large and Jetty's
 				     HTTP/3 client is marked experimental and not for production use. For users who
@@ -67,6 +71,10 @@
 			</exclusions>
 		</dependency>
 		<dependency>
+			<groupId>org.eclipse.jetty.quic</groupId>
+			<artifactId>jetty-quic-quiche-jna</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.eclipse.jetty.ee10</groupId>
 			<artifactId>jetty-ee10-servlet</artifactId>
 			<scope>test</scope>
@@ -74,6 +82,16 @@
 		<dependency>
 			<groupId>org.eclipse.jetty.ee10</groupId>
 			<artifactId>jetty-ee10-proxy</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty.http2</groupId>
+			<artifactId>jetty-http2-server</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty</groupId>
+			<artifactId>jetty-alpn-java-server</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

@@ -59,6 +59,19 @@ public class IdleBarrier {
     }
 
     /**
+     * Restarts the idle period, so {@link #awaitIdleFor(Duration, Duration)} waits a full idle
+     * period from now even if no activity starts in the meantime.
+     */
+    public void restartIdlePeriod() {
+        lock.lock();
+        try {
+            lastBecameIdleAt = System.nanoTime();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Blocks the calling thread until the system has been idle for at least
      * {@code minIdle} or the overall {@code timeout} expires.
      *

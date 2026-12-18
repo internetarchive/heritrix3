@@ -37,7 +37,12 @@ public class NonFatalErrorFormatter extends UriProcessingFormatter implements Co
     /* (non-Javadoc)
      * @see java.util.logging.Formatter#format(java.util.logging.LogRecord)
      */
+    @Override
     public String format(LogRecord lr) {
+        String cached = cachedFormat.get();
+        if (cached != null) {
+            return cached;
+        }
 //        Throwable ex = lr.getThrown();
         Throwable ex = (Throwable)lr.getParameters()[1];
 //        LocalizedError err = (LocalizedError) lr.getParameters()[1];

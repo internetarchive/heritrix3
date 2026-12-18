@@ -15,16 +15,21 @@ import org.archive.crawler.frontier.*
 import org.archive.crawler.monitor.DiskSpaceMonitor
 import org.archive.crawler.postprocessor.*
 import org.archive.crawler.prefetch.*
+import org.archive.crawler.processor.*
 import org.archive.crawler.reporting.*
 import org.archive.crawler.spring.*
 import org.archive.crawler.util.BdbUriUniqFilter
 import org.archive.modules.*
+import org.archive.modules.behaviors.*
 import org.archive.modules.canonicalize.*
 import org.archive.modules.deciderules.surt.SurtPrefixedDecideRule
 import org.archive.modules.extractor.*
 import org.archive.modules.fetcher.*
+import org.archive.modules.index.BdbCaptureIndex
 import org.archive.modules.net.BdbServerCache
 import org.archive.modules.processor.BotBlockDetector
+import org.archive.modules.processor.Soft404Detector
+import org.archive.modules.processor.UnexpectedPageDetector
 import org.archive.modules.seeds.TextSeedModule
 import org.archive.modules.writer.WARCWriterChainProcessor
 import org.springframework.beans.factory.config.PropertyOverrideConfigurer
@@ -100,6 +105,7 @@ http://example.example/example
         ''')
         // sourceTagSeeds = false
         // blockAwaitingSeedLines = -1
+        persistAddedSeeds = false
     }
 
     /**
@@ -112,6 +118,7 @@ http://example.example/example
         textSource = new ConfigFile(path: 'seeds.txt')
         // sourceTagSeeds = false
         // blockAwaitingSeedLines = -1
+        persistAddedSeeds = false
     }
     */
 
@@ -135,11 +142,13 @@ http://example.example/example
      * important because last decision returned other than 'NONE' wins.
      */
     scope(DecideRuleSequence) {
-        logToFile = false
+        // logToFile = false
         rules = [
                 // Begin by REJECTing all...
                 new RejectDecideRule(),
                 // ...then ACCEPT those within configured/seed-implied SURT prefixes...
+                ref('acceptSurts'),
+                // ...but REJECT those more than a configured link-hop-count from start...
                 new TooManyHopsDecideRule(
                         // maxHops: 20,
                 ),
@@ -158,7 +167,7 @@ http://example.example/example
                 // ...and REJECT those from a configurable (initially empty) set of URI regexes...
                 new MatchesListRegexDecideRule(
                         decision: 'REJECT',
-                        // listLogicalOr: false,
+                        // listLogicalOr: true,
                         // regexList: [],
                 ),
                 // ...and REJECT those with suspicious repeating path-segments...
@@ -269,9 +278,19 @@ http://example.example/example
         // digestAlgorithm = 'sha1'
     }
     botBlockDetector(BotBlockDetector)
+    // soft404Detector(Soft404Detector) {
+    //     skipExtraction = false
+    // }
     extractorHttp(ExtractorHTTP)
+    unexpectedPageDetector(UnexpectedPageDetector)
     extractorRobotsTxt(ExtractorRobotsTxt)
     extractorSitemap(ExtractorSitemap)
+    extractorWebManifest(ExtractorWebManifest)
+    // extractorDash(ExtractorDASH) {
+    //     maxUrlsPerManifest = 6000
+    // }
+    // extractorHls(ExtractorHLS)
+    extractorSvg(ExtractorSVG)
     extractorHtml(ExtractorHTML) {
         // extractJavascript = true
         // extractValueAttributes = true
@@ -287,6 +306,26 @@ http://example.example/example
     extractorCss(ExtractorCSS)
     extractorJs(ExtractorJS)
     extractorSwf(ExtractorSWF)
+    /*
+    browser(BrowserProcessor) {
+        behaviors = [
+                new ScrollDownBehavior(),
+                new ExtractLinksBehavior()
+        ]
+        concurrency = 20
+        browsers = [
+                'local',
+                'ssh://crawler@browser1.example.org',
+                new SshBrowser(uri: 'ssh://crawler@browser2.example.org', concurrency: 40),
+                new GridBrowser(uri: 'https://grid.example.org', username: 'heritrix', password: 'secret')
+        ]
+        proxyBindAddress = '0.0.0.0'
+        proxyHost = 'crawler.example.org'
+        proxyAllowedAddresses = ['192.168.1.0/24']
+        executable = 'firefox'
+        options = ['-headless']
+    }
+    */
     // now, processors are assembled into ordered FetchChain bean
     fetchProcessors(FetchChain) {
         processors = [
@@ -301,12 +340,24 @@ http://example.example/example
                 ref('fetchHttp'),
                 // ...annotate responses from bot-blocking services...
                 ref('botBlockDetector'),
+                // ...annotate soft 404s (optionally skipping extraction for them)...
+                // ref('soft404Detector'),
                 // ...extract outlinks from HTTP headers...
                 ref('extractorHttp'),
+                // ...annotate out-of-scope pages found where a page wasn't expected (optionally skipping extraction for them)...
+                ref('unexpectedPageDetector'),
                 // ...extract sitemap urls from robots.txt...
                 ref('extractorRobotsTxt'),
                 // ...extract links from sitemaps...
                 ref('extractorSitemap'),
+                // ...extract app pages and images from web app manifests...
+                ref('extractorWebManifest'),
+                // ...extract media segments from MPEG-DASH manifests...
+                // ref('extractorDash'),
+                // ...extract media resources from HLS playlists...
+                // ref('extractorHls'),
+                // ...extract outlinks from SVG content...
+                ref('extractorSvg'),
                 // ...extract outlinks from HTML content...
                 ref('extractorHtml'),
                 // ...extract outlinks from CSS content...
@@ -314,7 +365,9 @@ http://example.example/example
                 // ...extract outlinks from Javascript content...
                 ref('extractorJs'),
                 // ...extract outlinks from Flash content...
-                ref('extractorSwf')
+                ref('extractorSwf'),
+                // ...visit in a web browser...
+                // ref('browser')
         ]
     }
 
@@ -572,7 +625,7 @@ http://example.example/example
     /**
      * COST ASSIGNMENT POLICY
      */
-    costAssignmentPolicy(UnitCostAssignmentPolicy)
+    // costAssignmentPolicy(UnitCostAssignmentPolicy)
 
     /**
      * CREDENTIAL STORE: HTTP authentication or FORM POST credentials
@@ -684,8 +737,14 @@ http://example.example/example
     }
 
     /**
+     * CAPTUREINDEX: index of the responses written to WARC files, which the
+     * browser processor replays subresources from instead of refetching them
+     */
+    // captureIndex(BdbCaptureIndex)
+
+    /**
      * CONFIG PATH CONFIGURER: required helper making crawl paths relative
-     * to crawler-beans.cxml file, and tracking crawl files for web U
+     * to crawler-beans.cxml file, and tracking crawl files for web UI
      */
     configPathConfigurer(ConfigPathConfigurer)
 }

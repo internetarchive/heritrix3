@@ -25,6 +25,8 @@ import org.apache.commons.io.output.NullOutputStream;
 import org.apache.http.client.CookieStore;
 import org.apache.http.cookie.Cookie;
 import org.apache.http.impl.cookie.BasicClientCookie;
+import org.archive.httpclient.ConfigurableX509TrustManager;
+import org.archive.httpclient.ConfigurableX509TrustManager.TrustLevel;
 import org.archive.io.RecorderLengthExceededException;
 import org.archive.io.RecorderTimeoutException;
 import org.archive.modules.CrawlURI;
@@ -43,15 +45,18 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.ClientConnectionFactoryOverHTTP2;
 import org.eclipse.jetty.http3.client.HTTP3Client;
+import org.eclipse.jetty.http3.client.HTTP3ClientQuicConfiguration;
 import org.eclipse.jetty.http3.client.transport.ClientConnectionFactoryOverHTTP3;
 import org.eclipse.jetty.io.ClientConnectionFactory;
 import org.eclipse.jetty.io.ClientConnector;
 import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.io.EndPoint;
-import org.eclipse.jetty.quic.client.ClientQuicConfiguration;
+import org.eclipse.jetty.quic.quiche.client.QuicheClientQuicConfiguration;
+import org.eclipse.jetty.quic.quiche.client.QuicheTransport;
 import org.eclipse.jetty.quic.quiche.jna.LibQuiche;
 import org.eclipse.jetty.util.Promise;
 import org.eclipse.jetty.util.SocketAddressResolver;
+import org.eclipse.jetty.util.URIUtil;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +69,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,6 +78,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.TrustManager;
 
 import static org.archive.modules.fetcher.FetchErrors.LENGTH_TRUNC;
 import static org.archive.modules.fetcher.FetchErrors.TIMER_TRUNC;
@@ -95,6 +105,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     protected String digestAlgorithm = "sha1";
     protected boolean useHTTP2 = true;
     protected boolean useHTTP3 = false;
+    protected TrustLevel sslTrustLevel = TrustLevel.OPEN;
     private final Map<ProxySettings, Proxy> proxies = new ConcurrentHashMap<>();
 
     public FetchHTTP2(@Autowired ServerCache serverCache, @Autowired(required = false) AbstractCookieStore cookieStore) {
@@ -127,7 +138,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     }
 
     protected HttpClient createHttpClient(AbstractCookieStore cookieStore) {
-        var sslContextFactory = new SslContextFactory.Client();
+        var sslContextFactory = createSslContextFactory();
         var connector = new ClientConnector();
         connector.setSslContextFactory(sslContextFactory);
         var connectionFactories = new ArrayList<ClientConnectionFactory.Info>();
@@ -144,9 +155,10 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         // HTTP/3: jetty can't auto-negotiate it, so we make it the lowest priority here
         // but later use request.version(HTTP3) for servers that have sent us an Alt-Svc header
         if (useHTTP3) {
-            var quicConfig = new ClientQuicConfiguration(sslContextFactory, null);
+            var quicConfig = HTTP3ClientQuicConfiguration.configure(new QuicheClientQuicConfiguration());
             var http3Client = new HTTP3Client(quicConfig, connector);
-            connectionFactories.add(new ClientConnectionFactoryOverHTTP3.HTTP3(http3Client));
+            connectionFactories.add(new ClientConnectionFactoryOverHTTP3.HTTP3(http3Client,
+                    new QuicheTransport(quicConfig)));
         }
 
         var transport = new HttpClientTransportHttp11Fallback(connector, connectionFactories.toArray(new ClientConnectionFactory.Info[0]));
@@ -162,10 +174,31 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         return httpClient;
     }
 
+    private SslContextFactory.Client createSslContextFactory() {
+        var sslContextFactory = new SslContextFactory.Client();
+        if (sslTrustLevel != TrustLevel.STRICT) {
+            sslContextFactory.setEndpointIdentificationAlgorithm(null);
+        }
+        if (sslTrustLevel == TrustLevel.OPEN) {
+            sslContextFactory.setTrustAll(true);
+        } else if (sslTrustLevel == TrustLevel.LOOSE) {
+            try {
+                SSLContext sslContext = SSLContext.getInstance("TLS");
+                sslContext.init(null, new TrustManager[]{
+                        new ConfigurableX509TrustManager(TrustLevel.LOOSE)}, null);
+                sslContextFactory.setSslContext(sslContext);
+            } catch (GeneralSecurityException e) {
+                throw new IllegalStateException("Failed to set up the SSL trust level", e);
+            }
+        }
+        return sslContextFactory;
+    }
+
     /**
      * Resolves a socket address using the ServerCache (instead of a live DNS query).
      */
-    protected void resolveSocketAddress(String host, int port, Promise<List<InetSocketAddress>> promise) {
+    protected void resolveSocketAddress(String host, int port, Map<String, Object> context,
+                                        Promise<List<InetSocketAddress>> promise) {
         CrawlHost crawlHost = serverCache.getHostFor(host);
         if (crawlHost != null && crawlHost.getIP() != null) {
             var ip = crawlHost.getIP();
@@ -184,7 +217,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         } else {
             // If we don't have a cached IP address, fallback to the default async resolver.
             new SocketAddressResolver.Async(httpClient.getExecutor(), httpClient.getScheduler(),
-                    httpClient.getAddressResolutionTimeout()).resolve(host, port, promise);
+                    httpClient.getAddressResolutionTimeout()).resolve(host, port, context, promise);
         }
     }
 
@@ -216,7 +249,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             Request request = httpClient.newRequest("http://dummy")
                     .scheme(uuri.getScheme())
                     .host(uuri.getHost())
-                    .port(HttpClient.normalizePort(uuri.getScheme(), uuri.getPort()))
+                    .port(URIUtil.normalizePortForScheme(uuri.getScheme(), uuri.getPort()))
                     .path(new String(uuri.getRawPathQuery()))
                     .timeout(getTimeoutSeconds(), TimeUnit.SECONDS)
                     .method(curi.getFetchType() == CrawlURI.FetchType.HTTP_POST ? HttpMethod.POST : HttpMethod.GET)
@@ -255,6 +288,9 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             curi.getNonFatalFailures().add(e);
             if (e instanceof TimeoutException) {
                 curi.setFetchStatus(FetchStatusCodes.S_TIMEOUT);
+            } else if (e instanceof SSLHandshakeException
+                       || e.getCause() instanceof SSLHandshakeException) {
+                curi.setFetchStatus(FetchStatusCodes.S_SSL_ERROR);
             } else {
                 curi.setFetchStatus(FetchStatusCodes.S_CONNECT_FAILED);
             }
@@ -391,7 +427,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
      * Handles the Alt-Svc HTTP header to enable HTTP/3 alternative service.
      * Does nothing if useHTTP3 is disabled.
      */
-    private void handleAltSvcHeader(CrawlURI curi, Response response) {
+    void handleAltSvcHeader(CrawlURI curi, Response response) {
         if (!useHTTP3) return;
         if (!curi.getUURI().getScheme().equals("https")) return;
 
@@ -449,7 +485,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             if (port < 1 || port >= 1024) continue;
 
             // Calculate the expiry time (default 24 hours)
-            long maxAgeSeconds = 0;
+            long maxAgeSeconds = 24 * 60 * 60;
             String maParameter = parameters.get("ma");
             if (maParameter != null) {
                 try {
@@ -673,6 +709,21 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         this.useHTTP3 = useHTTP3;
     }
 
+    public TrustLevel getSslTrustLevel() {
+        return sslTrustLevel;
+    }
+
+    /**
+     * SSL certificate trust level. Range is from the default 'open' (trust all certs including
+     * expired, selfsigned, and those for which we do not have a CA) through 'loose' (trust all
+     * valid certificates including selfsigned), 'normal' (all valid certificates not including
+     * selfsigned) to 'strict' (cert is valid and must match the server's hostname). With HTTP/3
+     * certificates are checked unless the level is 'open'. Takes effect when the crawl starts.
+     */
+    public void setSslTrustLevel(TrustLevel sslTrustLevel) {
+        this.sslTrustLevel = sslTrustLevel;
+    }
+
     {
         setMaxLengthBytes(0L); // no limit
     }
@@ -813,18 +864,13 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         }
 
         @Override
-        protected Connection newNegotiatedConnection(EndPoint endPoint, Map<String, Object> context) throws IOException {
-            try {
-                String protocol = ((ALPNClientConnection) endPoint.getConnection()).getProtocol();
-                if (protocol == null) { // ALPN not supported
-                    return HttpClientConnectionFactory.HTTP11.getClientConnectionFactory()
-                            .newConnection(endPoint, context);
-                }
-            } catch (Throwable t) {
-                connectFailed(context, t);
-                throw t;
+        public Connection newConnection(EndPoint endPoint, Map<String, Object> context) throws IOException {
+            if (endPoint.getConnection() instanceof ALPNClientConnection alpn && alpn.getProtocol() == null) {
+                // ALPN not supported
+                return HttpClientConnectionFactory.HTTP11.getClientConnectionFactory()
+                        .newConnection(endPoint, context);
             }
-            return super.newNegotiatedConnection(endPoint, context);
+            return super.newConnection(endPoint, context);
         }
     }
 }

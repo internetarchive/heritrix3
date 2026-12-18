@@ -131,8 +131,9 @@ public class JerichoExtractorHTML extends ExtractorHTML {
         
         final boolean overlyEagerLinkDetection = getExtractValueAttributes();
 
-        // HREF
-        if (((attr = attributes.get("href")) != null) &&
+        // HREF (or XLINK:HREF in inline SVG)
+        if ((((attr = attributes.get("href")) != null)
+                || ((attr = attributes.get("xlink:href")) != null)) &&
             ((attrValue = attr.getValue()) != null)) {
             CharSequence context = elementContext(elementName, attr
                     .getKey());
@@ -148,6 +149,11 @@ public class JerichoExtractorHTML extends ExtractorHTML {
                     if (logger.isLoggable(Level.FINEST)) logger.finest("ignoring nofollow link: " + attrValue);
                 } else {
                     processLink(curi, attrValue, context);
+                }
+            } else if (ExtractorSVG.EMBED_HREF_ELEMENTS.contains(elementName)) {
+                // inline SVG resources such as <image href> and <use href>
+                if (!attrValue.startsWith("#")) {
+                    processEmbed(curi, attrValue, context);
                 }
             } else {
                 // other HREFs treated as links
@@ -171,6 +177,19 @@ public class JerichoExtractorHTML extends ExtractorHTML {
                 CharSequence context = elementContext(elementName, attr
                         .getKey());
                 processLink(curi, attrValue, context);
+            }
+        }
+        // FORMACTION (BUTTON/INPUT override of the form's ACTION)
+        if (((attr = attributes.get("formaction")) != null) &&
+                ((attrValue = attr.getValue()) != null)) {
+            if (!ignoreFormActions) {
+                // without a formmethod the form's own method applies, which
+                // isn't considered here (consistent with ExtractorHTML)
+                String method = attributes.getValue("formmethod");
+                if ("GET".equalsIgnoreCase(method) || !getExtractOnlyFormGets()) {
+                    CharSequence context = elementContext(elementName, attr.getKey());
+                    processLink(curi, attrValue, context);
+                }
             }
         }
         // ON_
@@ -206,12 +225,30 @@ public class JerichoExtractorHTML extends ExtractorHTML {
 
             processEmbed(curi, attrValue, context, hopType);
         }
+        // POSTER
+        if (((attr = attributes.get("poster")) != null) &&
+                ((attrValue = attr.getValue()) != null)) {
+            CharSequence context = elementContext(elementName, attr.getKey());
+            processEmbed(curi, attrValue, context);
+        }
         // SRCSET
         if (((attr = attributes.get("srcset")) != null) &&
                 ((attrValue = attr.getValue()) != null)) {
             codebase = StringEscapeUtils.unescapeHtml4(attrValue);
             CharSequence context = elementContext(elementName, attr.getKey());
             processEmbed(curi, codebase, context);
+        }
+        // IMAGESRCSET
+        if (((attr = attributes.get("imagesrcset")) != null) &&
+                ((attrValue = attr.getValue()) != null)) {
+            CharSequence context = elementContext(elementName, attr.getKey());
+            processEmbed(curi, StringEscapeUtils.unescapeHtml4(attrValue), context);
+        }
+        // SRCDOC (embedded HTML document)
+        if ("iframe".equals(elementName) &&
+                ((attr = attributes.get("srcdoc")) != null) &&
+                ((attrValue = attr.getValue()) != null)) {
+            processSrcdoc(curi, attrValue);
         }
         // CODEBASE
         if (((attr = attributes.get("codebase")) != null) &&
@@ -276,7 +313,16 @@ public class JerichoExtractorHTML extends ExtractorHTML {
             numberOfLinksExtracted.addAndGet(ExtractorCSS.processStyleCode(
                     this, curi, attrValue));
         }
-        
+
+        // inline SVG presentation attributes, e.g. fill="url(...)"
+        for (String name : ExtractorSVG.URL_PRESENTATION_ATTRIBUTES) {
+            if (((attr = attributes.get(name)) != null) &&
+                    ((attrValue = attr.getValue()) != null)) {
+                numberOfLinksExtracted.addAndGet(ExtractorCSS.processStyleCode(
+                        this, curi, attrValue));
+            }
+        }
+
         // FLASHVARS
         if (((attr = attributes.get("flashvars")) != null) &&
                 ((attrValue = attr.getValue()) != null)) {
@@ -440,6 +486,9 @@ public class JerichoExtractorHTML extends ExtractorHTML {
      */
     protected void extract(CrawlURI curi, CharSequence cs) {
         Source source = new Source(cs);
+        // parse tags in document order, so markup inside attribute values
+        // isn't mistaken for tags
+        source.fullSequentialParse();
         List<Element> elements = source.findAllElements(StartTagType.NORMAL);
         for (Element element : elements) {
             String elementName = element.getName();

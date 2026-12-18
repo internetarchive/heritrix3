@@ -25,9 +25,9 @@ import java.io.FileFilter;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.archive.io.WriterPool;
@@ -224,8 +224,8 @@ public class WARCWriterProcessorTest extends ProcessorTestBase {
         @SuppressWarnings("unchecked")
         @Override
         protected WriterPoolMember makeWriter() {
-            return new FailWARCWriter(serialNo, 
-                    new WARCWriterPoolSettingsData("","",10,false,Arrays.asList(new File(".")),Collections.EMPTY_LIST,generator));
+            return new FailWARCWriter(serialNo,
+                new WARCWriterPoolSettingsData("", "", 10,false, List.of(tempDir.toFile()), Collections.EMPTY_LIST, generator));
         }
     }
 

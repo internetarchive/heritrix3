@@ -1274,6 +1274,15 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
         return this.viaContext;
     }
 
+    /**
+     * The context of the link this URI was first reached by, before any redirects. For example,
+     * the target of a redirect from an image keeps the image's context.
+     */
+    public LinkContext getOriginalViaContext() {
+        LinkContext original = data == null ? null : (LinkContext) data.get(A_ORIGINAL_VIA_CONTEXT);
+        return original != null ? original : viaContext;
+    }
+
     
     /**
      * @return True if this CrawlURI was result of a redirect:
@@ -1514,6 +1523,10 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
                 this.getUURI(), 
                 context);
         newCaURI.inheritFrom(this);
+        LinkContext originalViaContext = getOriginalViaContext();
+        if (hop == Hop.REFER && originalViaContext != null) {
+            newCaURI.getData().put(A_ORIGINAL_VIA_CONTEXT, originalViaContext);
+        }
         return newCaURI;
     }
 
@@ -1624,6 +1637,9 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
     protected String canonicalString; 
     public void setCanonicalString(String canonical) {
         this.canonicalString = canonical; 
+    }
+    public boolean hasCanonicalString() {
+        return StringUtils.isNotEmpty(canonicalString);
     }
     public String getCanonicalString() {
         if(StringUtils.isEmpty(canonicalString)){
@@ -1741,7 +1757,40 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
         
         return caUri;
     }
-    
+
+    /**
+     * Tests whether this URI's content type is the given media type, ignoring
+     * case and any parameters. For example, a content type of
+     * {@code "Text/HTML; charset=utf-8"} has the media type
+     * {@code "text/html"} but not {@code "text/htm"}.
+     *
+     * @param mediaType a type/subtype pair, e.g. "image/svg+xml"
+     * @return true if the content type is that media type, false if it's
+     *         another media type or there's no content type
+     */
+    public boolean hasContentType(String mediaType) {
+        String contentType = getContentType();
+        if (contentType == null) {
+            return false;
+        }
+        int start = 0;
+        while (start < contentType.length() && isHttpWhitespace(contentType.charAt(start))) {
+            start++;
+        }
+        if (!contentType.regionMatches(true, start, mediaType, 0, mediaType.length())) {
+            return false;
+        }
+        int end = start + mediaType.length();
+        while (end < contentType.length() && isHttpWhitespace(contentType.charAt(end))) {
+            end++;
+        }
+        return end == contentType.length() || contentType.charAt(end) == ';';
+    }
+
+    private static boolean isHttpWhitespace(char c) {
+        return c == ' ' || c == '\t';
+    }
+
     public boolean containsContentTypeCharsetDeclaration() {
         // TODO can this regex be improved? should the test consider if its legal? 
         return getContentType().matches("(?i).*charset=.*");

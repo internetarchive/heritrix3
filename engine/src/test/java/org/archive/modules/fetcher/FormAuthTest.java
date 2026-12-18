@@ -51,6 +51,7 @@ import org.eclipse.jetty.security.authentication.FormAuthenticator;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.security.Password;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -147,7 +148,7 @@ public class FormAuthTest {
         startHttpServers();
 
         HtmlFormCredential cred = new HtmlFormCredential();
-        cred.setDomain("localhost:7779");
+        cred.setDomain("localhost:" + port);
         cred.setLoginUri("/j_security_check");
         HashMap<String, String> formItems = new HashMap<String,String>();
         formItems.put("j_username", FORM_AUTH_LOGIN);
@@ -157,7 +158,7 @@ public class FormAuthTest {
         getFetcher().getCredentialStore().getCredentials().put("form-auth-credential",
                 cred);
 
-        CrawlURI curi = makeCrawlURI("http://localhost:7779/");
+        CrawlURI curi = makeCrawlURI("http://localhost:" + port + "/");
         getFetcher().process(curi);
         logger.info('\n' + httpRequestString(curi) + contentString(curi));
         runDefaultChecks(curi, "hostHeader");
@@ -165,7 +166,7 @@ public class FormAuthTest {
         // jetty needs us to hit a restricted url so it can redirect to the
         // login page and remember where to redirect back to after successful
         // login (if not we get a NPE within jetty)
-        curi = makeCrawlURI("http://localhost:7779/auth/1");
+        curi = makeCrawlURI("http://localhost:" + port + "/auth/1");
         getFetcher().process(curi);
         logger.info('\n' + httpRequestString(curi) + "\n\n" + rawResponseString(curi));
         assertEquals(302, curi.getFetchStatus());
@@ -178,7 +179,7 @@ public class FormAuthTest {
         assertTrue(result);
 
         CrawlURI loginUri = curi.getPrerequisiteUri();
-        assertEquals("http://localhost:7779/j_security_check", loginUri.toString());
+        assertEquals("http://localhost:" + port + "/j_security_check", loginUri.toString());
 
         // there's some special logic with side effects in here for the login uri itself
         result = preconditionEnforcer.credentialPrecondition(loginUri);
@@ -190,7 +191,7 @@ public class FormAuthTest {
         assertEquals(302, loginUri.getFetchStatus()); // 302 on successful login
         assertEquals("/auth/1", loginUri.getHttpResponseHeader("location"));
 
-        curi = makeCrawlURI("http://localhost:7779/auth/1");
+        curi = makeCrawlURI("http://localhost:" + port + "/auth/1");
         getFetcher().process(curi);
         logger.info('\n' + httpRequestString(curi) + contentString(curi));
         runDefaultChecks(curi, "hostHeader", "requestLine");
@@ -255,13 +256,24 @@ public class FormAuthTest {
         return authWrapper;
     }
 
+    protected Server server;
+    protected int port;
+
+    @AfterEach
+    public void stopHttpServers() throws Exception {
+        if (server != null) {
+            server.stop();
+            server = null;
+        }
+    }
+
     protected void startHttpServers() throws Exception {
         // server for form auth
-        Server server = new Server();
+        server = new Server();
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7779);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
 
         ServletContextHandler context = new ServletContextHandler(ServletContextHandler.SESSIONS);
@@ -278,6 +290,7 @@ public class FormAuthTest {
         server.setHandler(context);
         
         server.start();
+        port = sc.getLocalPort();
     }
 
     protected void runDefaultChecks(CrawlURI curi, String... exclusionsArray)
