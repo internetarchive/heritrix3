@@ -20,6 +20,7 @@ package org.archive.modules.fetcher;
 
 import com.sun.net.httpserver.HttpServer;
 import org.archive.bdb.BdbModule;
+import org.archive.httpclient.ConfigurableX509TrustManager.TrustLevel;
 import org.archive.modules.CrawlMetadata;
 import org.archive.modules.CrawlURI;
 import org.archive.net.UURIFactory;
@@ -394,6 +395,69 @@ public class FetchHTTP2Test {
         } finally {
             jetty.stop();
         }
+    }
+
+    @Test
+    public void testSslTrustLevel() throws Exception {
+        String password = "password";
+        Path keystore = tempDir.resolve("keystore");
+        KeyTool.main(new String[]{"-keystore", keystore.toString(), "-storepass", password,
+                "-keypass", password, "-alias", "jetty", "-genkey", "-keyalg", "EC",
+                "-dname", "CN=localhost", "-validity", "3650"});
+        var sslContextFactory = new SslContextFactory.Server();
+        sslContextFactory.setKeyStorePath(keystore.toString());
+        sslContextFactory.setKeyStorePassword(password);
+        var httpsConfig = new HttpConfiguration();
+        var customizer = new SecureRequestCustomizer();
+        customizer.setSniHostCheck(false);
+        httpsConfig.addCustomizer(customizer);
+        Server jetty = new Server();
+        var httpsConnector = new ServerConnector(jetty, sslContextFactory,
+                new HttpConnectionFactory(httpsConfig));
+        httpsConnector.setHost(Inet4Address.getLoopbackAddress().getHostAddress());
+        jetty.addConnector(httpsConnector);
+        jetty.setHandler(new Handler.Abstract() {
+            @Override
+            public boolean handle(Request request, Response response, Callback callback) {
+                Content.Sink.write(response, true, "ok", callback);
+                return true;
+            }
+        });
+        jetty.start();
+        try {
+            // the certificate is self-signed and for localhost
+            assertEquals(200, fetchStatus(TrustLevel.OPEN, "https://localhost/", httpsConnector));
+            assertEquals(200,
+                    fetchStatus(TrustLevel.OPEN, "https://other.invalid/", httpsConnector));
+            assertEquals(200,
+                    fetchStatus(TrustLevel.LOOSE, "https://other.invalid/", httpsConnector));
+            assertEquals(FetchStatusCodes.S_SSL_ERROR,
+                    fetchStatus(TrustLevel.NORMAL, "https://localhost/", httpsConnector));
+            assertEquals(FetchStatusCodes.S_SSL_ERROR,
+                    fetchStatus(TrustLevel.STRICT, "https://localhost/", httpsConnector));
+        } finally {
+            jetty.stop();
+        }
+    }
+
+    private int fetchStatus(TrustLevel trustLevel, String url, ServerConnector connector)
+            throws Exception {
+        fetcher.stop();
+        fetcher = new FetchHTTP2(new DefaultServerCache(), cookieStore) {
+            @Override
+            protected void resolveSocketAddress(String host, int port, Map<String, Object> context,
+                                                Promise<List<InetSocketAddress>> promise) {
+                promise.succeeded(List.of(new InetSocketAddress(
+                        Inet4Address.getLoopbackAddress(), connector.getLocalPort())));
+            }
+        };
+        fetcher.setUserAgentProvider(new CrawlMetadata());
+        fetcher.setSslTrustLevel(trustLevel);
+        fetcher.start();
+        var curi = new CrawlURI(UURIFactory.getInstance(url));
+        curi.setRecorder(recorder);
+        fetcher.innerProcess(curi);
+        return curi.getFetchStatus();
     }
 
     private String fetchBody(String url) throws Exception {
