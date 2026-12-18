@@ -248,7 +248,8 @@ implements Checkpointable, BeanNameAware {
             // impossible
             throw new RuntimeException(e);
         }
-        // write all active (inProcess, ready, snoozed) queues to list for quick-resume-use
+        Set<String> parkedQueueKeys = snapshotParkedQueueKeys();
+        // write all active (inProcess, ready, snoozed, parked) queues to list for quick-resume-use
         PrintWriter activeQueuesWriter = null;
         try {
             activeQueuesWriter = new PrintWriter(checkpointInProgress.saveWriter(beanName, "active"));
@@ -263,6 +264,13 @@ implements Checkpointable, BeanNameAware {
             }
             for(DelayedWorkQueue q : snoozedOverflow.values()) {
                 activeQueuesWriter.println(q.getClassKey());
+            }
+            parkedQueueKeys.addAll(snapshotParkedQueueKeys());
+            for (String qk : parkedQueueKeys) {
+                activeQueuesWriter.println(qk);
+            }
+            if (!parkedQueueKeys.isEmpty()) {
+                logger.info(parkedQueueKeys.size() + " parked group queues saved in checkpoint");
             }
         } catch (IOException ioe) {
             checkpointInProgress.setSuccess(false);
@@ -417,6 +425,7 @@ implements Checkpointable, BeanNameAware {
             consistencyMarkup(queueSummaries,entry.getValue(),Integer.toString(entry.getKey()));
         }
         consistencyMarkup(queueSummaries,retiredQueues, "R");
+        consistencyMarkup(queueSummaries, snapshotParkedQueueKeys(), "p");
         
         // report problems where a queue isn't as expected or ideal
         int anomalies = 0; 
