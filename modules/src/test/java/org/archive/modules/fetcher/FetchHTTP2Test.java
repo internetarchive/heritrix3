@@ -57,6 +57,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -90,6 +91,8 @@ public class FetchHTTP2Test {
             }
             exchange.getResponseHeaders().add("Content-Type", "text/html; charset=UTF-8");
             exchange.getResponseHeaders().add("Set-Cookie", "foo=bar; Path=/");
+            exchange.getResponseHeaders().add("X-snowman",
+                    new String("\u2603".getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1));
             byte[] body = "Hello World!".getBytes();
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
@@ -182,6 +185,10 @@ public class FetchHTTP2Test {
         assertTrue(curi.getFetchBeginTime() > 1);
         assertTrue(curi.getFetchCompletedTime() >= curi.getFetchBeginTime());
         assertNull(curi.getHttpResponseHeader("Used-Proxy"));
+        try (var replay = curi.getRecorder().getReplayInputStream()) {
+            String recorded = new String(replay.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(recorded.contains("X-snowman: \u2603\r\n"), recorded);
+        }
         curi.getRecorder().cleanup();
     }
 
