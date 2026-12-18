@@ -38,14 +38,15 @@ public class CheckpointSelfTest extends SelfTestBase {
 
     final private static String HOST = "127.0.0.1";
     
-    final private static int MIN_PORT = 7000;
-    
-    final private static int MAX_PORT = 7010;
+    final private static int NUM_SERVERS = 10;
     
     final private static int MAX_HOPS = 1;
     
 
     private Server[] servers;
+
+    /** Ports the OS assigned to the servers, filled in by startHttpServer. */
+    private final int[] ports = new int[NUM_SERVERS];
     
     
     public CheckpointSelfTest() {
@@ -53,7 +54,7 @@ public class CheckpointSelfTest extends SelfTestBase {
 
     protected String getSeedsString() {
         String seedsString = "";
-        for(int p = MIN_PORT; p <= MAX_PORT; p++) {
+        for (int p : ports) {
             seedsString += "http://127.0.0.1:"+p+"/random\\\n";
         }
         return seedsString;
@@ -76,25 +77,24 @@ public class CheckpointSelfTest extends SelfTestBase {
     
     @Override
     protected void startHttpServer() throws Exception {
-        this.servers = new Server[MAX_PORT - MIN_PORT];
+        this.servers = new Server[NUM_SERVERS];
         for (int i = 0; i < servers.length; i++) {
-            servers[i] = makeHttpServer(i + MIN_PORT);
-            servers[i].start();
+            servers[i] = makeHttpServer();
+            ports[i] = ((ServerConnector) servers[i].getConnectors()[0]).getLocalPort();
         }
     }
     
     
-    private Server makeHttpServer(int port) throws Exception {
+    private Server makeHttpServer() throws Exception {
         Server server = new Server();
         ServerConnector sc = new ServerConnector(server);
         sc.setHost(HOST);
-        sc.setPort(port);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
 
         RandomServlet random = new RandomServlet();
         random.setHost(HOST);
-        random.setMinPort(MIN_PORT);
-        random.setMaxPort(MAX_PORT);
+        random.setPorts(ports);
         random.setMaxHops(MAX_HOPS);
         random.setPathRoot("random");
 

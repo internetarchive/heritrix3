@@ -308,7 +308,7 @@ public class FormAuthTest {
             assertTrue(requestString.contains("Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n"));
         }
         if (!exclusions.contains("hostHeader")) {
-            assertTrue(requestString.contains("Host: localhost:7777\r\n"));
+            assertTrue(requestString.contains("Host: localhost:" + port + "\r\n"));
         }
         assertTrue(requestString.endsWith("\r\n\r\n"));
 

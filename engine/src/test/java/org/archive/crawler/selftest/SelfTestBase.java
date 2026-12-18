@@ -67,6 +67,9 @@ public abstract class SelfTestBase {
 
     protected Heritrix heritrix;
     protected Server httpServer;
+
+    /** Port of the self-test web server; the OS picks a free one. */
+    protected int httpPort;
     
     protected void open() throws Exception {
         // We expect to be run from the project directory.
@@ -142,7 +145,7 @@ public abstract class SelfTestBase {
      */
     protected String getSeedsString() {
         // default barring overrides
-        return "http://127.0.0.1:7777/index.html";
+        return "http://127.0.0.1:" + httpPort + "/index.html";
     }
     
 
@@ -192,7 +195,7 @@ public abstract class SelfTestBase {
         Server server = new Server();
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
         ResourceHandler rhandler = new ResourceHandler();
         ResourceFactory resourceFactory = ResourceFactory.of(server);
@@ -202,6 +205,7 @@ public abstract class SelfTestBase {
         
         this.httpServer = server;
         server.start();
+        httpPort = sc.getLocalPort();
     }
     
     

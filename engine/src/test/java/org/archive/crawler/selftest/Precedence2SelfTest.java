@@ -1,7 +1,9 @@
 package org.archive.crawler.selftest;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 
+import org.apache.commons.io.FileUtils;
 import org.archive.crawler.frontier.precedence.PrecedenceLoader;
 
 
@@ -39,6 +41,11 @@ public class Precedence2SelfTest extends Precedence1SelfTest {
     @Override
     protected void configureHeritrix() throws Exception {
         File src = new File(getJobDir(), "rank.txt");
+        // rank.txt lists URIs on port @@PORT@@; fill in the port the
+        // self-test web server is listening on
+        String ranks = FileUtils.readFileToString(src, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(src, ranks.replace("@@PORT@@", String.valueOf(httpPort)),
+                StandardCharsets.UTF_8);
         File dest = new File(getJobDir(), "state");
         String[] args = new String[] { 
                 src.getAbsolutePath(), 
