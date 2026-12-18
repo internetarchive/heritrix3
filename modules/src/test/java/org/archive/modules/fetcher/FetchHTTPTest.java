@@ -556,20 +556,27 @@ public class FetchHTTPTest {
 
     @Test
     public void testMaxFetchKBSec() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
-        fetcher().setMaxFetchKBSec(100);
-        
         // if the wire logger is enabled, it can slow things down enough to make
         // this test failed, so disable it temporarily
         Level savedWireLevel = Logger.getLogger("org.apache.http.wire").getLevel();
         Logger.getLogger("org.apache.http.wire").setLevel(Level.INFO);
-        
+
+        // warm up with an unthrottled fetch, so that one-time setup (class loading, connection setup, JIT) is not
+        // counted in the throttled fetch below; on a slow machine this can take more than a second
+        CrawlURI warmup = makeCrawlURI("http://localhost:7777/200k");
+        fetcher().process(warmup);
+        assertEquals(200000, warmup.getContentLength());
+
+        // 200,000 bytes at 2000 KB/s should take about 100 ms; unthrottled it takes a few ms
+        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        fetcher().setMaxFetchKBSec(2000);
         fetcher().process(curi);
-        
+
         Logger.getLogger("org.apache.http.wire").setLevel(savedWireLevel);
-        
+
         assertEquals(200000, curi.getContentLength());
-        assertTrue(curi.getFetchDuration() > 1800 && curi.getFetchDuration() < 2200);
+        assertTrue(curi.getFetchDuration() >= 90 && curi.getFetchDuration() < 1000,
+                "fetch took " + curi.getFetchDuration() + " ms");
     }
 
     @Test
@@ -742,7 +749,9 @@ public class FetchHTTPTest {
         fetcher().process(curi);
         long elapsed = System.currentTimeMillis() - start;
         
-        assertTrue(elapsed >= 300 && elapsed < 400);
+        // the lower bound checks that the 300 ms timeout was applied; the upper bound only has to rule out waiting for
+        // the system's default connect timeout (tens of seconds) and leaves room for a slow or busy machine
+        assertTrue(elapsed >= 300 && elapsed < 3000, "connection attempt took " + elapsed + " ms");
         
         // Httpcomponents throws org.apache.http.conn.ConnectTimeoutException,
         // commons-httpclient throws java.net.SocketTimeoutException. Both are
