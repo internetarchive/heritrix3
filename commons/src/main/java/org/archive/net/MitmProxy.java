@@ -57,7 +57,7 @@ import static org.eclipse.jetty.http.HttpHeader.ACCEPT_ENCODING;
 public class MitmProxy {
     private static final System.Logger logger = System.getLogger(MitmProxy.class.getName());
     /**
-     * Jetty's default limit of 8 KiB is too small for some sites, mostly because of large
+     * Jetty's default limit of 16 KiB is too small for some sites, mostly because of large
      * Content-Security-Policy headers. Jetty still starts with an 8 KiB buffer and only uses a
      * larger one for responses that need it.
      */
