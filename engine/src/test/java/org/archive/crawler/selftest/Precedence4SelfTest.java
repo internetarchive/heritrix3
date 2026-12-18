@@ -61,24 +61,24 @@ public class Precedence4SelfTest extends Precedence1SelfTest {
             IOUtils.closeQuietly(br);
         }
         
-        assertEquals("http://127.0.0.1:7777/robots.txt", crawled.get(0));
-        assertEquals("http://127.0.0.1:7777/five/a.html", crawled.get(1));
-        assertEquals("http://127.0.0.1:7777/five/b.html", crawled.get(crawled.size() - 1));
+        assertEquals("http://127.0.0.1:" + httpPort + "/robots.txt", crawled.get(0));
+        assertEquals("http://127.0.0.1:" + httpPort + "/five/a.html", crawled.get(1));
+        assertEquals("http://127.0.0.1:" + httpPort + "/five/b.html", crawled.get(crawled.size() - 1));
     }
 
     
     
     protected String getSeedsString() {
-        return "http://127.0.0.1:7777/seed.html\\n"+
-            "http://127.0.0.1:7777/one/a.html\\n"+
-            "http://127.0.0.1:7777/five/a.html\\n"+
-            "http://127.0.0.1:7777/ten/a.html\\n"+
-            "http://127.0.0.1:7777/ten/b.html\\n"+
-            "http://127.0.0.1:7777/five/b.html\\n"+
-            "http://127.0.0.1:7777/one/b.html\\n"+
-            "http://127.0.0.1:7777/five/c.html\\n"+
-            "http://127.0.0.1:7777/one/c.html\\n"+
-            "http://127.0.0.1:7777/ten/c.html";
+        return "http://127.0.0.1:" + httpPort + "/seed.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/one/a.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/five/a.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/ten/a.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/ten/b.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/five/b.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/one/b.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/five/c.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/one/c.html\\n"+
+            "http://127.0.0.1:" + httpPort + "/ten/c.html";
     }
     
     protected String configureSheets(String config) {
@@ -88,7 +88,7 @@ public class Precedence4SelfTest extends Precedence1SelfTest {
             "<bean class='org.archive.crawler.spring.SurtPrefixesSheetAssociation'>\n" +
             " <property name='surtPrefixes'>\n" +
             "  <list>\n" +
-            "   <value>http://(127.0.0.1:7777)/five/b.html</value>\n" +
+            "   <value>http://(127.0.0.1:" + httpPort + ")/five/b.html</value>\n" +
             "  </list>\n" +
             " </property>\n" +
             " <property name='targetSheetNames'>\n" +
@@ -107,7 +107,7 @@ public class Precedence4SelfTest extends Precedence1SelfTest {
             "<bean class='org.archive.crawler.spring.SurtPrefixesSheetAssociation'>\n" +
             " <property name='surtPrefixes'>\n" +
             "  <list>\n" +
-            "   <value>http://(127.0.0.1:7777)/five/a.html</value>\n" +
+            "   <value>http://(127.0.0.1:" + httpPort + ")/five/a.html</value>\n" +
             "  </list>\n" +
             " </property>\n" +
             " <property name='targetSheetNames'>\n" +

@@ -59,7 +59,7 @@ public class UserAgentSelfTest extends SelfTestBase {
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
         ResourceHandler rhandler = new ResourceHandler();
         ResourceFactory resourceFactory = ResourceFactory.of(server);
@@ -75,6 +75,7 @@ public class UserAgentSelfTest extends SelfTestBase {
 
         this.httpServer = server;
         this.httpServer.start();
+        httpPort = sc.getLocalPort();
     }
 
     

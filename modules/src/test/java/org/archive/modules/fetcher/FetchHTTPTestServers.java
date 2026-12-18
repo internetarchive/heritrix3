@@ -209,6 +209,23 @@ public class FetchHTTPTestServers {
 
     protected static Map<Integer, Server> httpServers;
 
+    // ports the OS assigned to the test servers (see startHttpServers)
+    protected static int httpPort;
+    protected static int httpsPort;
+    protected static int digestAuthPort;
+
+    protected static String httpUrl(String path) {
+        return "http://localhost:" + httpPort + path;
+    }
+
+    protected static String httpsUrl(String path) {
+        return "https://localhost:" + httpsPort + path;
+    }
+
+    protected static String digestAuthUrl(String path) {
+        return "http://localhost:" + digestAuthPort + path;
+    }
+
     protected static ConstraintSecurityHandler makeAuthWrapper(Authenticator authenticator,
             final String role, String realm, final String login,
             final String password) {
@@ -233,6 +250,9 @@ public class FetchHTTPTestServers {
     // can't easily have the same Server do different types of auth for
     // different paths, so we have multiple servers
     /**
+     * Binds each server to a free port that the OS picks, so that these tests
+     * do not fail when a fixed port is already in use.
+     *
      * @return map(port->server)
      */
     public static Map<Integer,Server> startHttpServers() throws Exception {
@@ -243,7 +263,7 @@ public class FetchHTTPTestServers {
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0);
         server.addConnector(sc);
 
         ConstraintSecurityHandler authWrapper = makeAuthWrapper(new BasicAuthenticator(),
@@ -256,8 +276,6 @@ public class FetchHTTPTestServers {
         context.setSecurityHandler(authWrapper);
 
         server.setHandler(context);
-
-        servers.put(sc.getPort(), server);
 
         staticTempDir = Files.createTempDirectory("heritrix-test-");
         File keystoreFile = new File(staticTempDir.toFile(), "keystore");
@@ -288,18 +306,21 @@ public class FetchHTTPTestServers {
                 new SslConnectionFactory(sslContextFactory, HttpVersion.HTTP_1_1.asString()),
                 new HttpConnectionFactory(httpsConfig));
         ssc.setHost("127.0.0.1");
-        ssc.setPort(7443);
+        ssc.setPort(0);
 
         server.addConnector(ssc);
         
         server.start();
+        httpPort = sc.getLocalPort();
+        httpsPort = ssc.getLocalPort();
+        servers.put(httpPort, server);
 
         // server for digest auth
         server = new Server();
         
         sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7778);
+        sc.setPort(0);
         server.addConnector(sc);
         
         authWrapper = makeAuthWrapper(new DigestAuthenticator(),
@@ -312,7 +333,8 @@ public class FetchHTTPTestServers {
         server.setHandler(context2);
 
         server.start();
-        servers.put(sc.getPort(), server);
+        digestAuthPort = sc.getLocalPort();
+        servers.put(digestAuthPort, server);
         
         return servers;
     }

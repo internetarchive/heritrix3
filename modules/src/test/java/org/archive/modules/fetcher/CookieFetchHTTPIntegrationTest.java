@@ -115,7 +115,7 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
 
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
 
         staticTempDir = Files.createTempDirectory("heritrix-test-");
         File keystoreFile = new File(staticTempDir.toFile(), "keystore");
@@ -144,16 +144,18 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
                 new SslConnectionFactory(sslContextFactory, HttpVersion.HTTP_1_1.asString()),
                 new HttpConnectionFactory(httpsConfig));
         ssc.setHost("127.0.0.1");
-        ssc.setPort(7443);
+        ssc.setPort(0);
 
         server.addConnector(sc);
         server.addConnector(ssc);
         server.start();
+        httpPort = sc.getLocalPort();
 
         return server;
     }
 
     private static Server server;
+    private static int httpPort;
 
     @BeforeAll
     protected static void setUp() throws Exception {
@@ -282,13 +284,13 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check second fetch has no cookies
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -302,14 +304,14 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/?name=foo&value=bar&maxAge=2");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/?name=foo&value=bar&maxAge=2");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         //assertTrue(FetchHTTPTests.rawResponseString(curi).contains("Set-Cookie: foo=bar\r\n"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar"));
 
         // check second fetch has expected cookie
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar"));
         //assertTrue(FetchHTTPTests.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
@@ -321,7 +323,7 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         TimeUnit.SECONDS.sleep(2);
 
         // check third fetch has no cookies
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -339,19 +341,19 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/?name=foo&value=bar");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/?name=foo&value=bar");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar\r\n"));
 
         // check second fetch has expected cookie
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check fetch to different domain has no cookie
-        curi = makeCrawlURI("http://example.ORG:7777/");
+        curi = makeCrawlURI("http://example.ORG:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -369,24 +371,24 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/?name=foo&value=bar&domain=example.com");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/?name=foo&value=bar&domain=example.com");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar; Domain=example.com\r\n"));
 
         // check second fetch has expected cookie
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check fetch to different domain has no cookie
-        curi = makeCrawlURI("http://example.ORG:7777/");
+        curi = makeCrawlURI("http://example.ORG:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://SUBDOMAIN.example.com:7777/");
+        curi = makeCrawlURI("http://SUBDOMAIN.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -404,24 +406,24 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/?name=foo&value=bar&domain=.example.com");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/?name=foo&value=bar&domain=.example.com");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar; Domain=.example.com\r\n"));
 
         // check second fetch has expected cookie
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check fetch to different domain has no cookie
-        curi = makeCrawlURI("http://example.ORG:7777/");
+        curi = makeCrawlURI("http://example.ORG:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://SUBDOMAIN.example.com:7777/");
+        curi = makeCrawlURI("http://SUBDOMAIN.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -439,19 +441,19 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://example.com:7777/?name=foo&value=bar&domain=somethingelse.com");
+        CrawlURI curi = makeCrawlURI("http://example.com:" + httpPort + "/?name=foo&value=bar&domain=somethingelse.com");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar; Domain=somethingelse.com\r\n"));
 
         // check fetch of original domain has no cookie
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check fetch of cookie domain has no cookie
-        curi = makeCrawlURI("http://somethingelse.com:7777/");
+        curi = makeCrawlURI("http://somethingelse.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -460,19 +462,19 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
 
         // reject wrong subdomain
 
-        curi = makeCrawlURI("http://FOO.example.com:7777/?name=foo&value=bar&domain=BAR.example.com");
+        curi = makeCrawlURI("http://FOO.example.com:" + httpPort + "/?name=foo&value=bar&domain=BAR.example.com");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar; Domain=bar.example.com\r\n"));
 
         // check fetch of original domain has no cookie
-        curi = makeCrawlURI("http://foo.example.com:7777/");
+        curi = makeCrawlURI("http://foo.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
         // check fetch of cookie domain has no cookie
-        curi = makeCrawlURI("http://bar.example.com:7777/");
+        curi = makeCrawlURI("http://bar.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -490,27 +492,27 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://FOO.example.com:7777/?name=foo&value=bar&domain=example.com");
+        CrawlURI curi = makeCrawlURI("http://FOO.example.com:" + httpPort + "/?name=foo&value=bar&domain=example.com");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar; Domain=example.com\r\n"));
 
-        curi = makeCrawlURI("http://FOO.example.com:7777/");
+        curi = makeCrawlURI("http://FOO.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://BAR.example.com:7777/");
+        curi = makeCrawlURI("http://BAR.example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://somethingelse.com:7777/");
+        curi = makeCrawlURI("http://somethingelse.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
@@ -528,27 +530,27 @@ public class CookieFetchHTTPIntegrationTest extends ProcessorTestBase {
         cookieStore.clear();
         fetcher().setCookieStore(cookieStore);
 
-        CrawlURI curi = makeCrawlURI("http://10.0.0.1:7777/?name=foo&value=bar");
+        CrawlURI curi = makeCrawlURI("http://10.0.0.1:" + httpPort + "/?name=foo&value=bar");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertTrue(FetchHTTPTest.rawResponseString(curi).contains("Set-Cookie: foo=bar\r\n"));
 
-        curi = makeCrawlURI("http://10.0.0.1:7777/");
+        curi = makeCrawlURI("http://10.0.0.1:" + httpPort + "/");
         fetcher().process(curi);
         assertTrue(FetchHTTPTest.httpRequestString(curi).contains("Cookie: foo=bar\r\n"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://192.168.0.1:7777/");
+        curi = makeCrawlURI("http://192.168.0.1:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://10.0.0.2:7777/");
+        curi = makeCrawlURI("http://10.0.0.2:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
 
-        curi = makeCrawlURI("http://example.com:7777/");
+        curi = makeCrawlURI("http://example.com:" + httpPort + "/");
         fetcher().process(curi);
         assertFalse(FetchHTTPTest.httpRequestString(curi).toLowerCase().contains("cookie:"));
         assertFalse(FetchHTTPTest.rawResponseString(curi).toLowerCase().contains("set-cookie:"));
