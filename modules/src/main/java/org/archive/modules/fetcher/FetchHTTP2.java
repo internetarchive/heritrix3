@@ -509,7 +509,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         if (request.getQuery() != null) target += "?" + request.getQuery();
         String recordVersion = request.getVersion().equals(HttpVersion.HTTP_1_0) ? "HTTP/1.0" : "HTTP/1.1";
         String requestHeader = request.getMethod() + " " + target + " " + recordVersion + "\r\n" + request.getHeaders().asString();
-        recorder.outputWrap(NullOutputStream.INSTANCE).write(requestHeader.getBytes(StandardCharsets.US_ASCII));
+        recorder.outputWrap(NullOutputStream.INSTANCE).write(requestHeader.getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /**
@@ -518,7 +518,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
     private static void recordResponse(Response response, Recorder recorder, InputStreamResponseListener listener) throws IOException {
         String header = formatResponseHeader(response);
         try (var responseRecorder = recorder.getRecordedInput().asOutputStream()) {
-            responseRecorder.write(header.getBytes(StandardCharsets.US_ASCII));
+            responseRecorder.write(header.getBytes(StandardCharsets.ISO_8859_1));
             try (InputStream inputStream = listener.getInputStream()) {
                 inputStream.transferTo(responseRecorder);
             }
