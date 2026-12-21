@@ -26,6 +26,8 @@ env:
 
 jobs:
   prepare:
+    # Only the main repository can publish images; skip in forks
+    if: github.repository == 'internetarchive/heritrix3'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.vars.outputs.version }}
