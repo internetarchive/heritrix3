@@ -332,45 +332,10 @@ http://example.example/example
  </bean>
  <bean id="extractorSwf" class="org.archive.modules.extractor.ExtractorSWF">
  </bean>
- <!--
- <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor">
-  <property name="behaviors">
-   <list>
-    <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
-    <bean class="org.archive.modules.behaviors.ExtractLinksBehavior" />
-   </list>
-  </property>
-  <property name="concurrency" value="20" />
-  <property name="browsers">
-   <list>
-    <value>local</value>
-    <value>ssh://crawler@browser1.example.org</value>
-    <bean class="org.archive.crawler.processor.SshBrowser">
-     <property name="uri" value="ssh://crawler@browser2.example.org" />
-     <property name="concurrency" value="40" />
-    </bean>
-    <bean class="org.archive.crawler.processor.GridBrowser">
-     <property name="uri" value="https://grid.example.org" />
-     <property name="username" value="heritrix" />
-     <property name="password" value="secret" />
-    </bean>
-   </list>
-  </property>
-  <property name="proxyBindAddress" value="0.0.0.0" />
-  <property name="proxyHost" value="crawler.example.org" />
-  <property name="proxyAllowedAddresses">
-   <list>
-    <value>192.168.1.0/24</value>
-   </list>
-  </property>
-  <property name="executable" value="firefox" />
-  <property name="options">
-   <list>
-    <value>-headless</value>
-   </list>
-  </property>
- </bean>
- -->
+ <!-- BROWSER: loads pages in a web browser. Requires fetchHttp to be a
+      FetchHTTP2. The built-in browser profile has this enabled and includes
+      examples of its options. -->
+ <!-- <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor" /> -->
  <!-- now, processors are assembled into ordered FetchChain bean -->
  <bean id="fetchProcessors" class="org.archive.modules.FetchChain">
   <property name="processors">
