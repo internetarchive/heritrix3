@@ -663,6 +663,10 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         kp.put("userAgentProvider", provider);
     }
 
+    /**
+     * If the fetch is not completed in this number of seconds, give up. Connections that stop
+     * sending data are dropped sooner.
+     */
     public void setTimeoutSeconds(int timeout) {
         kp.put("timeoutSeconds", timeout);
     }
@@ -670,7 +674,7 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         return (int) kp.get("timeoutSeconds");
     }
     {
-        setTimeoutSeconds(20);
+        setTimeoutSeconds(1200); // 20 minutes
     }
 
     public void setDigestAlgorithm(String digestAlgorithm) {
