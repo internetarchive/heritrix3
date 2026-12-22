@@ -233,8 +233,9 @@ public class ContentDigestHistoryTest {
             warcWriter.start();
             fetcher.start();
 
-            CrawlURI curi1 = makeCrawlURI("http://127.0.0.1:7777/url1");
-            CrawlURI curi2 = makeCrawlURI("http://127.0.0.1:7777/url2"); 
+            int port = ((ServerConnector) server.getConnectors()[0]).getLocalPort();
+            CrawlURI curi1 = makeCrawlURI("http://127.0.0.1:" + port + "/url1");
+            CrawlURI curi2 = makeCrawlURI("http://127.0.0.1:" + port + "/url2"); 
             final String expectedDigest = "sha1:TQ5R6YVOZLTQENRIIENVGXHOPX3YCRNJ";
 
             fetcher.process(curi1);
@@ -383,7 +384,7 @@ public class ContentDigestHistoryTest {
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
         
         return server;

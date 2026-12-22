@@ -37,7 +37,16 @@ public class StatisticsSelfTest extends SelfTestBase {
         // we have these coming from different hosts, so that robots.txt is
         // fetched for both; otherwise what is crawled would be
         // non-deterministic
-        return "http://127.0.0.1:7777/a.html\\nhttp://localhost:7777/b.html";
+        return "http://127.0.0.1:" + httpPort + "/a.html\\nhttp://localhost:" + httpPort + "/b.html";
+    }
+
+    /**
+     * Some crawled responses contain the web server's host:port, so the byte
+     * counts below depend on how many digits the port has. The constants are
+     * for a 4-digit port; add this once per host:port occurrence.
+     */
+    private int extraPortDigits() {
+        return String.valueOf(httpPort).length() - 4;
     }
 
     @Override
@@ -50,12 +59,12 @@ public class StatisticsSelfTest extends SelfTestBase {
         StatisticsTracker stats = heritrix.getEngine().getJob("selftest-job").getCrawlController().getStatisticsTracker();
         assertNotNull(stats);
         assertEquals(13, (long) stats.getCrawledBytes().get(CrawledBytesHistotable.WARC_NOVEL_URLS));
-        assertEquals(7960, (long) stats.getCrawledBytes().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES) - stats.getBytesPerHost("dns:"));
+        assertEquals(7960 + 6 * extraPortDigits(), (long) stats.getCrawledBytes().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES) - stats.getBytesPerHost("dns:"));
 
         assertEquals(3, (long) stats.getServerCache().getHostFor("127.0.0.1").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_URLS));
-        assertEquals(2202, (long) stats.getServerCache().getHostFor("127.0.0.1").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES));
+        assertEquals(2202 + extraPortDigits(), (long) stats.getServerCache().getHostFor("127.0.0.1").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES));
         assertEquals(10, (long) stats.getServerCache().getHostFor("localhost").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_URLS));
-        assertEquals(5758, (long) stats.getServerCache().getHostFor("localhost").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES));
+        assertEquals(5758 + 5 * extraPortDigits(), (long) stats.getServerCache().getHostFor("localhost").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_CONTENT_BYTES));
         assertEquals(0, (long) stats.getServerCache().getHostFor("dns:").getSubstats().get(CrawledBytesHistotable.WARC_NOVEL_URLS));
     }
 
@@ -63,22 +72,22 @@ public class StatisticsSelfTest extends SelfTestBase {
         StatisticsTracker stats = heritrix.getEngine().getJob("selftest-job").getCrawlController().getStatisticsTracker();
         assertNotNull(stats);
         assertTrue(stats.getTrackSources());
-        CrawledBytesHistotable sourceStats = stats.getSourceStats("http://127.0.0.1:7777/index.html");
+        CrawledBytesHistotable sourceStats = stats.getSourceStats("http://127.0.0.1:" + httpPort + "/index.html");
         assertNull(sourceStats);
-        sourceStats = stats.getSourceStats("http://127.0.0.1:7777/a.html");
+        sourceStats = stats.getSourceStats("http://127.0.0.1:" + httpPort + "/a.html");
         assertNotNull(sourceStats);
         assertEquals(4, sourceStats.size());
-        assertEquals(2202L, (long) sourceStats.get("novel"));
+        assertEquals(2202L + extraPortDigits(), (long) sourceStats.get("novel"));
         assertEquals(3L, (long) sourceStats.get("novelCount"));
-        assertEquals(2202L, (long) sourceStats.get("warcNovelContentBytes"));
+        assertEquals(2202L + extraPortDigits(), (long) sourceStats.get("warcNovelContentBytes"));
         assertEquals(3L, (long) sourceStats.get("warcNovelUrls"));
 
-        sourceStats = stats.getSourceStats("http://localhost:7777/b.html");
+        sourceStats = stats.getSourceStats("http://localhost:" + httpPort + "/b.html");
         assertNotNull(sourceStats);
         assertEquals(4, sourceStats.size());
-        assertEquals(5758L, (long) sourceStats.get("novel") - stats.getBytesPerHost("dns:"));
+        assertEquals(5758L + 5 * extraPortDigits(), (long) sourceStats.get("novel") - stats.getBytesPerHost("dns:"));
         assertEquals(11L, (long) sourceStats.get("novelCount"));
-        assertEquals(5758L, (long) sourceStats.get("warcNovelContentBytes") - stats.getBytesPerHost("dns:"));
+        assertEquals(5758L + 5 * extraPortDigits(), (long) sourceStats.get("warcNovelContentBytes") - stats.getBytesPerHost("dns:"));
         assertEquals(10L, (long) sourceStats.get("warcNovelUrls"));
     }
 

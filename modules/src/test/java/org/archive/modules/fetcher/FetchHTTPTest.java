@@ -61,6 +61,7 @@ import org.eclipse.jetty.ee10.proxy.ProxyServlet;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
+import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.ConnectHandler;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.*;
@@ -120,7 +121,7 @@ public class FetchHTTPTest {
             assertTrue(requestString.contains("Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n"));
         }
         if (!exclusions.contains("hostHeader")) {
-            assertTrue(requestString.contains("Host: localhost:7777\r\n"));
+            assertTrue(requestString.contains("Host: localhost:" + httpPort + "\r\n"));
         }
         if (!exclusions.contains("trailingCRLFCRLF")) {
             assertTrue(requestString.endsWith("\r\n\r\n"));
@@ -202,7 +203,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testDefaults() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().process(curi);
         // logger.info('\n' + httpRequestString(curi) + rawResponseString(curi));
         runDefaultChecks(curi);
@@ -212,7 +213,7 @@ public class FetchHTTPTest {
     public void testAcceptHeaders() throws Exception {
         List<String> headers = Arrays.asList("header1: value1", "header2: value2");
         fetcher().setAcceptHeaders(headers);
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().process(curi);
 
         runDefaultChecks(curi, "acceptHeaders");
@@ -230,7 +231,7 @@ public class FetchHTTPTest {
         checkSetCookieURI();
         
         // second request to see if cookie is sent
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().process(curi);
         runDefaultChecks(curi);
         
@@ -244,7 +245,7 @@ public class FetchHTTPTest {
         checkSetCookieURI();
 
         // second request to see if cookie is NOT sent
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().process(curi);
         runDefaultChecks(curi);
 
@@ -256,14 +257,14 @@ public class FetchHTTPTest {
     public void testBasicAuth() throws Exception {
         HttpAuthenticationCredential basicAuthCredential = new HttpAuthenticationCredential();
         basicAuthCredential.setRealm(BASIC_AUTH_REALM);
-        basicAuthCredential.setDomain("localhost:7777");
+        basicAuthCredential.setDomain("localhost:" + httpPort);
         basicAuthCredential.setLogin(BASIC_AUTH_LOGIN);
         basicAuthCredential.setPassword(BASIC_AUTH_PASSWORD);
         
         fetcher().getCredentialStore().getCredentials().put("basic-auth-credential",
                 basicAuthCredential);
 
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/auth/1");
+        CrawlURI curi = makeCrawlURI(httpUrl("/auth/1"));
         fetcher().process(curi);
 
         // check that we got the expected response and the fetcher did its thing
@@ -280,7 +281,7 @@ public class FetchHTTPTest {
         runDefaultChecks(curi, "requestLine");
         
         // fetch a fresh uri to make sure auth info was cached and we don't get another 401
-        curi = makeCrawlURI("http://localhost:7777/auth/2");
+        curi = makeCrawlURI(httpUrl("/auth/2"));
         fetcher().process(curi);
         httpRequestString = httpRequestString(curi);
         assertTrue(httpRequestString.contains("Authorization: Basic YmFzaWMtYXV0aC1sb2dpbjpiYXNpYy1hdXRoLXBhc3N3b3Jk\r\n"));
@@ -288,19 +289,19 @@ public class FetchHTTPTest {
         runDefaultChecks(curi, "requestLine");
     }
 
-    // server for digest auth is at localhost:7778
+    // server for digest auth is at localhost:digestAuthPort
     @Test
     public void testDigestAuth() throws Exception {
         HttpAuthenticationCredential digestAuthCred = new HttpAuthenticationCredential();
         digestAuthCred.setRealm(DIGEST_AUTH_REALM);
-        digestAuthCred.setDomain("localhost:7778");
+        digestAuthCred.setDomain("localhost:" + digestAuthPort);
         digestAuthCred.setLogin(DIGEST_AUTH_LOGIN);
         digestAuthCred.setPassword(DIGEST_AUTH_PASSWORD);
         
         fetcher().getCredentialStore().getCredentials().put("digest-auth-credential",
                 digestAuthCred);
 
-        CrawlURI curi = makeCrawlURI("http://localhost:7778/auth/1");
+        CrawlURI curi = makeCrawlURI(digestAuthUrl("/auth/1"));
         fetcher().process(curi);
 
         // check that we got the expected response and the fetcher did its thing
@@ -309,7 +310,7 @@ public class FetchHTTPTest {
         assertTrue(curi.getHttpAuthChallenges() != null && curi.getHttpAuthChallenges().containsKey("digest"));
 
         // stick a basic auth 401 in there to check it doesn't mess with the digest auth we're working on
-        CrawlURI interferingUri = makeCrawlURI("http://localhost:7777/auth/basic");
+        CrawlURI interferingUri = makeCrawlURI(httpUrl("/auth/basic"));
         fetcher().process(interferingUri);
         assertEquals(401, interferingUri.getFetchStatus());
         // logger.info('\n' + httpRequestString(interferingUri) + "\n\n" + rawResponseString(interferingUri));
@@ -323,7 +324,7 @@ public class FetchHTTPTest {
         runDefaultChecks(curi, "requestLine", "hostHeader");
         
         // fetch a fresh uri to make sure auth info was cached and we don't get another 401
-        curi = makeCrawlURI("http://localhost:7778/auth/2");
+        curi = makeCrawlURI(digestAuthUrl("/auth/2"));
         fetcher().process(curi);
         httpRequestString = httpRequestString(curi);
         assertTrue(httpRequestString.contains("Authorization: Digest"));
@@ -333,7 +334,7 @@ public class FetchHTTPTest {
 
     @Test
     public void test401NoChallenge() throws URIException, IOException, InterruptedException {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/401-no-challenge");
+        CrawlURI curi = makeCrawlURI(httpUrl("/401-no-challenge"));
         fetcher().process(curi);
         assertEquals(401, curi.getFetchStatus());
         runDefaultChecks(curi, "requestLine", "fetchStatus","nonFatalFailuresIsEmpty");
@@ -341,7 +342,7 @@ public class FetchHTTPTest {
     
     protected void checkSetCookieURI() throws URIException, IOException,
             InterruptedException, UnsupportedEncodingException {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/set-cookie");
+        CrawlURI curi = makeCrawlURI(httpUrl("/set-cookie"));
         fetcher().process(curi);
         runDefaultChecks(curi, "requestLine");
         
@@ -353,7 +354,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testAcceptCompression() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().setAcceptCompression(true);
         fetcher().process(curi);
         String httpRequestString = httpRequestString(curi);
@@ -418,7 +419,7 @@ public class FetchHTTPTest {
     }
 
     public void tryHttpBindAddress(String addr) throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().setHttpBindAddress(addr);
         fetcher().process(curi);
 
@@ -458,7 +459,7 @@ public class FetchHTTPTest {
     }
 
     private static Server newHttpProxy(String user, String password) {
-        Server httpProxyServer = new Server(new InetSocketAddress("localhost", 7877));
+        Server httpProxyServer = new Server(new InetSocketAddress("localhost", 0));
         ConnectHandler connectHandler = new ConnectHandler();
         httpProxyServer.setHandler(connectHandler);
         ServletContextHandler context = new ServletContextHandler( "/", ServletContextHandler.SESSIONS);
@@ -471,6 +472,10 @@ public class FetchHTTPTest {
         return httpProxyServer;
     }
 
+    private static int localPort(Server server) {
+        return ((ServerConnector) server.getConnectors()[0]).getLocalPort();
+    }
+
     @Test
     public void testHttpProxy() throws Exception {
         Server httpProxyServer = newHttpProxy(null, null);
@@ -478,13 +483,13 @@ public class FetchHTTPTest {
 
         try {
             fetcher().setHttpProxyHost("localhost");
-            fetcher().setHttpProxyPort(7877);
+            fetcher().setHttpProxyPort(localPort(httpProxyServer));
 
-            CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+            CrawlURI curi = makeCrawlURI(httpUrl("/"));
             fetcher().process(curi);
 
             String requestString = httpRequestString(curi);
-            assertTrue(requestString.startsWith("GET http://localhost:7777/ HTTP/1.0\r\n"));
+            assertTrue(requestString.startsWith("GET " + httpUrl("/") + " HTTP/1.0\r\n"));
             assertEquals("test-proxy-servlet", curi.getHttpResponseHeader("Via"));
             
             assertTrue(requestString.contains("Proxy-Connection: close\r\n"));
@@ -502,27 +507,27 @@ public class FetchHTTPTest {
 
         try {
             fetcher().setHttpProxyHost("localhost");
-            fetcher().setHttpProxyPort(7877);
+            fetcher().setHttpProxyPort(localPort(httpProxyServer));
             fetcher().setHttpProxyUser("http-proxy-user");
             fetcher().setHttpProxyPassword("http-proxy-password");
             fetcher().setUseHTTP11(true); // proxy auth is a http 1.1 feature
 
-            CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+            CrawlURI curi = makeCrawlURI(httpUrl("/"));
             fetcher().process(curi);
 
             String requestString = httpRequestString(curi);
-            assertTrue(requestString.startsWith("GET http://localhost:7777/ HTTP/1.1\r\n"));
+            assertTrue(requestString.startsWith("GET " + httpUrl("/") + " HTTP/1.1\r\n"));
             assertTrue(requestString.contains("Proxy-Connection: close\r\n"));
 
             assertNotNull(curi.getHttpResponseHeader("Proxy-Authenticate"));
             assertEquals(407, curi.getFetchStatus());
 
             // fetch original again now that credentials should be populated
-            curi = makeCrawlURI("http://localhost:7777/");
+            curi = makeCrawlURI(httpUrl("/"));
             fetcher().process(curi);
 
             requestString = httpRequestString(curi);
-            assertTrue(requestString.startsWith("GET http://localhost:7777/ HTTP/1.1\r\n"));
+            assertTrue(requestString.startsWith("GET " + httpUrl("/") + " HTTP/1.1\r\n"));
             assertTrue(requestString.contains("Proxy-Connection: close\r\n"));
             assertNotNull(curi.getHttpResponseHeader("Via"));
             runDefaultChecks(curi, "requestLine");
@@ -538,13 +543,13 @@ public class FetchHTTPTest {
 
         try {
             fetcher().setHttpProxyHost("localhost");
-            fetcher().setHttpProxyPort(7877);
+            fetcher().setHttpProxyPort(localPort(httpProxyServer));
 
-            CrawlURI curi = makeCrawlURI("https://localhost:7443/");
+            CrawlURI curi = makeCrawlURI(httpsUrl("/"));
             fetcher().process(curi);
 
             String requestString = httpRequestString(curi);
-            assertTrue(requestString.contains("Host: localhost:7443\r\n"));
+            assertTrue(requestString.contains("Host: localhost:" + httpsPort + "\r\n"));
             // in case of HTTPS we do not have a "Via" header in the recorded request
             // as this is only present in the "CONNECT" that we do not record
             assertNull(curi.getHttpResponseHeader("Via"));
@@ -563,12 +568,12 @@ public class FetchHTTPTest {
 
         // warm up with an unthrottled fetch, so that one-time setup (class loading, connection setup, JIT) is not
         // counted in the throttled fetch below; on a slow machine this can take more than a second
-        CrawlURI warmup = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI warmup = makeCrawlURI(httpUrl("/200k"));
         fetcher().process(warmup);
         assertEquals(200000, warmup.getContentLength());
 
         // 200,000 bytes at 2000 KB/s should take about 100 ms; unthrottled it takes a few ms
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         fetcher().setMaxFetchKBSec(2000);
         fetcher().process(curi);
 
@@ -581,7 +586,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testMaxLengthBytes() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         fetcher().setMaxLengthBytes(50000);
         fetcher().process(curi);
         assertEquals(50001, curi.getRecordedSize());
@@ -591,7 +596,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testSendRange() throws Exception { 
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         fetcher().setMaxLengthBytes(50000);
         fetcher().setSendRange(true);
         fetcher().process(curi);
@@ -605,7 +610,7 @@ public class FetchHTTPTest {
     public void testSendIfModifiedSince() throws Exception {
         fetcher().setSendIfModifiedSince(true);
 
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/if-modified-since");
+        CrawlURI curi = makeCrawlURI(httpUrl("/if-modified-since"));
         fetcher().process(curi);
         assertFalse(httpRequestString(curi).toLowerCase().contains("if-modified-since: "));
         assertTrue(curi.getHttpResponseHeader("last-modified").equals("Thu, 01 Jan 1970 00:00:00 GMT"));
@@ -635,7 +640,7 @@ public class FetchHTTPTest {
     public void testSendIfNoneMatch() throws Exception {
         fetcher().setSendIfNoneMatch(true);
         
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/if-none-match");
+        CrawlURI curi = makeCrawlURI(httpUrl("/if-none-match"));
         fetcher().process(curi);
         assertFalse(httpRequestString(curi).toLowerCase().contains("if-none-match: "));
         assertEquals(ETAG_TEST_VALUE, curi.getHttpResponseHeader("etag"));
@@ -661,8 +666,8 @@ public class FetchHTTPTest {
 
     @Test
     public void testShouldFetchBodyRule() throws Exception {
-        // CrawlURI curi = makeCrawlURI("http://localhost:7777/");
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        // CrawlURI curi = makeCrawlURI(httpUrl("/"));
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         fetcher().setShouldFetchBodyRule(new RejectDecideRule());
         fetcher().process(curi);
 
@@ -686,7 +691,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testShouldFetchBodyRuleAccept() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         fetcher().process(curi);
 
         assertEquals(200, curi.getFetchStatus());
@@ -697,7 +702,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testShouldFetchBodyRuleNone() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         RejectDecideRule rule = new RejectDecideRule();
         rule.setEnabled(false);
         fetcher().setShouldFetchBodyRule(rule);
@@ -711,7 +716,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testShouldFetchBodyRulePrerequisite() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/200k");
+        CrawlURI curi = makeCrawlURI(httpUrl("/200k"));
         curi.setPrerequisite(true);
         fetcher().setShouldFetchBodyRule(new RejectDecideRule());
         fetcher().process(curi);
@@ -724,7 +729,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testFetchTimeout() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/slow.txt");
+        CrawlURI curi = makeCrawlURI(httpUrl("/slow.txt"));
         fetcher().setTimeoutSeconds(2);
         fetcher().process(curi);
         
@@ -770,12 +775,12 @@ public class FetchHTTPTest {
     @Test
     public void testSslTrustLevel() throws Exception {
         // default "open" trust level
-        CrawlURI curi = makeCrawlURI("https://localhost:7443/");
+        CrawlURI curi = makeCrawlURI(httpsUrl("/"));
         fetcher().process(curi);
         runDefaultChecks(curi, "hostHeader");
         
         // "normal" trust level
-        curi = makeCrawlURI("https://localhost:7443/");
+        curi = makeCrawlURI(httpsUrl("/"));
         fetcher().setSslTrustLevel(TrustLevel.NORMAL);
         fetcher().process(curi);
         assertEquals(1, curi.getNonFatalFailures().size());
@@ -786,7 +791,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testHttp11() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         fetcher().setUseHTTP11(true);
         fetcher().process(curi);
         assertTrue(httpRequestString(curi).startsWith("GET / HTTP/1.1\r\n"));
@@ -796,7 +801,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testChunked() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/chunked.txt");
+        CrawlURI curi = makeCrawlURI(httpUrl("/chunked.txt"));
         fetcher().setUseHTTP11(true);
         fetcher().setSendConnectionClose(false);
         
@@ -828,16 +833,23 @@ public class FetchHTTPTest {
         protected int listenPort;
         protected boolean isTimeToBeDone = false;
 
-        public NoResponseServer(String address, int port) {
+        protected ServerSocket listeningSocket;
+
+        public NoResponseServer(String address, int port) throws IOException {
             this.listenAddress = address;
             this.listenPort = port;
+            // bind here, so the socket is listening and its port is known
+            // before the thread starts
+            this.listeningSocket = new ServerSocket(listenPort, 0, Inet4Address.getByName(listenAddress));
+        }
+
+        public int getLocalPort() {
+            return listeningSocket.getLocalPort();
         }
 
         @Override
         public void run() {
-            ServerSocket listeningSocket = null;
             try {
-                listeningSocket  = new ServerSocket(listenPort, 0, Inet4Address.getByName(listenAddress));
                 listeningSocket.setSoTimeout(600);
                 while (!isTimeToBeDone) {
                     try {
@@ -868,14 +880,11 @@ public class FetchHTTPTest {
     // Implicitly tests the retry cycle within httpcomponents
     @Test
     public void testNoResponse() throws Exception {
-        NoResponseServer noResponseServer = new NoResponseServer("localhost", 7780);
+        NoResponseServer noResponseServer = new NoResponseServer("localhost", 0);
         noResponseServer.start();
 
-        // Give the server time to start up:
-        Thread.sleep(1000);
-        
         // CrawlURI curi = makeCrawlURI("http://stats.bbc.co.uk/robots.txt");
-        CrawlURI curi = makeCrawlURI("http://localhost:7780");
+        CrawlURI curi = makeCrawlURI("http://localhost:" + noResponseServer.getLocalPort());
         fetcher().process(curi);
         assertEquals(1, curi.getNonFatalFailures().size());
         assertInstanceOf(NoHttpResponseException.class, curi.getNonFatalFailures().toArray()[0]);
@@ -893,7 +902,7 @@ public class FetchHTTPTest {
      */
     @Test
     public void testLaxUrlEncoding() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/99%");
+        CrawlURI curi = makeCrawlURI(httpUrl("/99%"));
         fetcher().process(curi);
         // logger.info('\n' + httpRequestString(curi) + "\n\n" + rawResponseString(curi));
         assertTrue(httpRequestString(curi).startsWith("GET /99% HTTP/1.0\r\n"));
@@ -904,7 +913,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testTwoQuestionMarks() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/??blahblah");
+        CrawlURI curi = makeCrawlURI(httpUrl("/??blahblah"));
         fetcher().process(curi);
         // logger.info('\n' + httpRequestString(curi) + "\n\n" + rawResponseString(curi));
         assertTrue(httpRequestString(curi).startsWith("GET /??blahblah HTTP/1.0\r\n"));
@@ -913,12 +922,12 @@ public class FetchHTTPTest {
 
     @Test
     public void testUrlWithSpaces() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/url with spaces?query%20with%20spaces");
+        CrawlURI curi = makeCrawlURI(httpUrl("/url with spaces?query%20with%20spaces"));
         fetcher().process(curi);
         assertTrue(httpRequestString(curi).startsWith("GET /url%20with%20spaces?query%20with%20spaces HTTP/1.0\r\n"));
         runDefaultChecks(curi, "requestLine");
 
-        curi = makeCrawlURI("http://localhost:7777/url%20with%20spaces?query with spaces");
+        curi = makeCrawlURI(httpUrl("/url%20with%20spaces?query with spaces"));
         fetcher().process(curi);
         assertTrue(httpRequestString(curi).startsWith("GET /url%20with%20spaces?query%20with%20spaces HTTP/1.0\r\n"));
         runDefaultChecks(curi, "requestLine");
@@ -926,7 +935,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testCharsets() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/cp1251");
+        CrawlURI curi = makeCrawlURI(httpUrl("/cp1251"));
         fetcher().process(curi);
         assertEquals("text/plain;charset=cp1251", curi.getHttpResponseHeader("content-type"));
         assertEquals(Charset.forName("cp1251"), curi.getRecorder().getCharset());
@@ -952,14 +961,14 @@ public class FetchHTTPTest {
                 + "\u0438\u043E\u0432.\n", 
                 curi.getRecorder().getContentReplayCharSequence().toString());
 
-        curi = makeCrawlURI("http://localhost:7777/unsupported-charset");
+        curi = makeCrawlURI(httpUrl("/unsupported-charset"));
         fetcher().process(curi);
         assertEquals("text/plain;charset=UNSUPPORTED-CHARSET", curi.getHttpResponseHeader("content-type"));
         assertTrue(curi.getAnnotations().contains("unsatisfiableCharsetInHeader:UNSUPPORTED-CHARSET"));
         assertEquals(Charset.forName("latin1"), curi.getRecorder().getCharset()); // default fallback
         runDefaultChecks(curi, "requestLine", "contentType");
         
-        curi = makeCrawlURI("http://localhost:7777/invalid-charset");
+        curi = makeCrawlURI(httpUrl("/invalid-charset"));
         fetcher().process(curi);
         assertEquals("text/plain;charset=%%INVALID-CHARSET%%", curi.getHttpResponseHeader("content-type"));
         assertTrue(curi.getAnnotations().contains("unsatisfiableCharsetInHeader:%%INVALID-CHARSET%%"));
@@ -982,7 +991,7 @@ public class FetchHTTPTest {
 
     @Test
     public void testHttpPost() throws Exception {
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         curi.setFetchType(FetchType.HTTP_POST);
 
         List<NameValue> params = new LinkedList<NameValue>();
@@ -1005,10 +1014,7 @@ public class FetchHTTPTest {
      */
     @Test
     public void testSocksProxy() throws Exception {
-        // create a fetcher with socks enabled
-        FetchHTTP socksFetcher = newSocksTestFetchHttp(getUserAgentString(), "localhost", 7800);
-
-        CrawlURI curi = makeCrawlURI("http://localhost:7777/");
+        CrawlURI curi = makeCrawlURI(httpUrl("/"));
         socksFetcher().process(curi);
         runDefaultChecks(curi);
 
@@ -1035,14 +1041,14 @@ public class FetchHTTPTest {
 
     protected FetchHTTP makeSocksModule() throws Exception {
         // configure our test server
-        socksServer = new SocksServer(7800);
+        socksServer = new SocksServer(0);
 
 
         // SocksServers opens the socket on a background thread, so we supply a socket factory
         // wrapper to let us block until the socket is opened and to report any exception that
         // occurs when binding. This works around a race where we connect to the server before
         // it is listening.
-        CompletableFuture<Void> socksServerStartedFuture = new CompletableFuture<>();
+        CompletableFuture<Integer> socksServerStartedFuture = new CompletableFuture<>();
         socksServer.setFactory(new ServerSocketFactory() {
             ServerSocketFactory defaultSocketFactory = ServerSocketFactory.getDefault();
 
@@ -1060,7 +1066,7 @@ public class FetchHTTPTest {
             public ServerSocket createServerSocket(int port, int backlog, InetAddress ifAddress) throws IOException {
                 try {
                     ServerSocket socket = defaultSocketFactory.createServerSocket(port, backlog, ifAddress);
-                    socksServerStartedFuture.complete(null);
+                    socksServerStartedFuture.complete(socket.getLocalPort());
                     return socket;
                 } catch (Throwable e) {
                     socksServerStartedFuture.completeExceptionally(e);
@@ -1069,9 +1075,9 @@ public class FetchHTTPTest {
             }
         });
         socksServer.start();
-        socksServerStartedFuture.get(30, TimeUnit.SECONDS);
+        int socksPort = socksServerStartedFuture.get(30, TimeUnit.SECONDS);
 
-        FetchHTTP fetchHttp = newSocksTestFetchHttp(getUserAgentString(), "localhost", 7800);
+        FetchHTTP fetchHttp = newSocksTestFetchHttp(getUserAgentString(), "localhost", socksPort);
         fetchHttp.start();
 
         return fetchHttp;

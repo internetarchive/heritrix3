@@ -84,7 +84,7 @@ public class HttpAuthSelfTest
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
         ResourceHandler rhandler = new ResourceHandler();
         ResourceFactory resourceFactory = ResourceFactory.of(server);
@@ -97,6 +97,7 @@ public class HttpAuthSelfTest
 
         this.httpServer = server;
         this.httpServer.start();
+        httpPort = sc.getLocalPort();
     }
 
     @Override
@@ -107,7 +108,7 @@ public class HttpAuthSelfTest
             "   <map>\n" + 
             "    <entry key=\"test\">\n" + 
             "     <bean class=\"org.archive.modules.credential.HttpAuthenticationCredential\">\n" + 
-            "      <property name=\"domain\" value=\"127.0.0.1:7777\"/>\n" + 
+            "      <property name=\"domain\" value=\"127.0.0.1:" + httpPort + "\"/>\n" + 
             "      <property name=\"realm\" value=\"Hyrule\"/>\n" + 
             "      <property name=\"login\" value=\"Mr. Happy Pants\"/>\n" + 
             "      <property name=\"password\" value=\"xyzzy\"/>\n" + 

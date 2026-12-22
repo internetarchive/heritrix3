@@ -39,9 +39,7 @@ public class RandomServlet extends HttpServlet {
     
     private int maxHops = 3;
     
-    private int minPort = 7000;
-    
-    private int maxPort = 7010;
+    private int[] ports = {};
 
     private String host = "127.0.0.1";
     
@@ -72,23 +70,17 @@ public class RandomServlet extends HttpServlet {
     }
 
 
-    public int getMaxPort() {
-        return maxPort;
+    public int[] getPorts() {
+        return ports;
     }
 
 
-    public void setMaxPort(int maxPort) {
-        this.maxPort = maxPort;
-    }
-
-
-    public int getMinPort() {
-        return minPort;
-    }
-
-
-    public void setMinPort(int minPort) {
-        this.minPort = minPort;
+    /**
+     * Ports of the servers to link to. The array is read on each request,
+     * so it can be filled in after the servers have started.
+     */
+    public void setPorts(int[] ports) {
+        this.ports = ports;
     }
 
 
@@ -112,7 +104,7 @@ public class RandomServlet extends HttpServlet {
         rslw.setHost(host);
         rslw.setPathRoot(pathRoot);
         rslw.setMaxHops(maxHops);
-        rslw.setPortRange(minPort, maxPort);
+        rslw.setPorts(ports);
         rslw.setPathInfo(req.getPathInfo());
         rslw.write(resp.getWriter());
     }
@@ -134,8 +126,7 @@ class RandomServletLinkWriter {
     Random random;
     Writer writer;
     int maxHops;
-    int minPort;
-    int maxPort;
+    int[] ports;
     
     
     public void setHost(String host) {
@@ -153,9 +144,8 @@ class RandomServletLinkWriter {
     }
     
     
-    public void setPortRange(int min, int max) {
-        this.minPort = min;
-        this.maxPort = max;
+    public void setPorts(int[] ports) {
+        this.ports = ports;
     }
     
     
@@ -169,8 +159,8 @@ class RandomServletLinkWriter {
     public void write(Writer writer) throws IOException {
         this.writer = writer;
         
-        for (int i = minPort; i < maxPort; i++) {
-            writePortLinks(i);
+        for (int port : ports) {
+            writePortLinks(port);
         }        
     }
     

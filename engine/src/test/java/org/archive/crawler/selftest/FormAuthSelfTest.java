@@ -66,7 +66,7 @@ public class FormAuthSelfTest
         
         ServerConnector sc = new ServerConnector(server);
         sc.setHost("127.0.0.1");
-        sc.setPort(7777);
+        sc.setPort(0); // let the OS pick a free port
         server.addConnector(sc);
         ResourceHandler rhandler = new ResourceHandler();
         ResourceFactory resourceFactory = ResourceFactory.of(server);
@@ -82,10 +82,11 @@ public class FormAuthSelfTest
 
         this.httpServer = server;
         this.httpServer.start();
+        httpPort = sc.getLocalPort();
     }
 
     protected String getSeedsString() {
-        return "http://127.0.0.1:7777/login/login.html";
+        return "http://127.0.0.1:" + httpPort + "/login/login.html";
     }
     
     @Override
@@ -96,8 +97,8 @@ public class FormAuthSelfTest
             "   <map>\n" + 
             "    <entry key=\"test2\">\n" + 
             "     <bean class=\"org.archive.modules.credential.HtmlFormCredential\">\n" + 
-            "     <property name=\"domain\" value=\"127.0.0.1:7777\"/>\n" + 
-            "     <property name=\"loginUri\" value=\"http://127.0.0.1:7777/login/login.html\"/>\n" + 
+            "     <property name=\"domain\" value=\"127.0.0.1:" + httpPort + "\"/>\n" + 
+            "     <property name=\"loginUri\" value=\"http://127.0.0.1:" + httpPort + "/login/login.html\"/>\n" + 
             "     <property name=\"formItems\">\n" + 
             "      <map>\n" + 
             "       <entry key=\"username\" value=\"Mr. Happy Pants\"/>\n" + 
