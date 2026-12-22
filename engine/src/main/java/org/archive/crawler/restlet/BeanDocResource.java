@@ -55,7 +55,7 @@ public class BeanDocResource extends ServerResource {
         for (var url : Collections.list(resources)) {
             try (var stream = url.openStream()) {
                 var json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                if (json.isEmpty()) continue;
+                if (json.isEmpty() || json.equals("{}")) continue;
                 if (builder.length() > 1) builder.append(",");
 
                 // strip leading '{' and trailing '}' (we just assume no whitespace)

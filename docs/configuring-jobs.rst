@@ -955,24 +955,68 @@ part starts at the beginning, Heritrix fetches and records the whole resource an
 for. Otherwise, for example when seeking in a video, the part is fetched for the browser without being recorded and the
 whole resource is queued in the frontier instead.
 
-Enabling BrowserProcessor
-~~~~~~~~~~~~~~~~~~~~~~~~~
+Creating a browser-based job
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Pages are loaded in the browser by ``BrowserProcessor``, which runs in the fetch chain after the link extractors. The
-default profile includes it as a commented-out ``browser`` bean:
+1. Install Firefox, or Chrome and a matching version of ChromeDriver.
+2. Create a job from the ``Browser (XML)`` or ``Browser (Groovy)`` profile, by selecting it when creating the job in the
+   web interface.
+3. Set the operator contact URL and seeds as usual.
+
+The browser profiles are based on the default profiles, with these differences:
+
+- ``BrowserProcessor``, which loads pages in the browser, is defined as the ``browser`` bean and runs in the fetch chain
+  after the link extractors. Examples of its options are included, commented out.
+- ``FetchHTTP2`` is used instead of ``FetchHTTP`` (see `HTTP/2`_). ``BrowserProcessor`` requires it to record the
+  browser's requests and for settings such as the user agent.
+- ``BdbCaptureIndex`` is enabled, so resources shared between pages can be replayed instead of fetched again (see
+  `Replaying subresources`_).
+
+To enable browser-based crawling in an existing job:
+
+1. Replace ``FetchHTTP`` with ``FetchHTTP2``.
+2. Add the ``browser`` bean, and a reference to it at the end of the fetch chain:
+
+.. tab:: XML
+
+   .. code-block:: xml
+
+       <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor" />
+
+       <bean id="fetchProcessors" class="org.archive.modules.FetchChain">
+         <property name="processors">
+           <list>
+             ...
+             <ref bean="browser"/>
+           </list>
+         </property>
+       </bean>
+
+.. tab:: Groovy
+
+   .. code-block:: groovy
+
+       browser(BrowserProcessor)
+
+       fetchProcessors(FetchChain) {
+           processors = [
+               // ...
+               ref('browser')
+           ]
+       }
+
+Configuring the browser
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The defaults run one headless browser on the same machine as Heritrix, with up to 20 pages open at once. To change this,
+set properties on the ``browser`` bean:
 
 .. tab:: XML
 
    .. code-block:: xml
 
        <bean id="browser" class="org.archive.crawler.processor.BrowserProcessor">
-         <property name="behaviors">
-           <list>
-             <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
-             <bean class="org.archive.modules.behaviors.ExtractLinksBehavior" />
-           </list>
-         </property>
-         <property name="concurrency" value="20" />
+         <property name="concurrency" value="10" />
          <property name="executable" value="firefox" />
          <property name="options">
            <list>
@@ -986,27 +1030,19 @@ default profile includes it as a commented-out ``browser`` bean:
    .. code-block:: groovy
 
        browser(BrowserProcessor) {
-           behaviors = [
-                   new ScrollDownBehavior(),
-                   new ExtractLinksBehavior()
-           ]
-           concurrency = 20
+           concurrency = 10
            executable = 'firefox'
            options = ['-headless']
        }
 
-To enable it:
-
-1. Uncomment the ``browser`` bean, and the reference to it at the end of the fetch chain.
-2. Replace ``FetchHTTP`` with ``FetchHTTP2`` (see `HTTP/2`_). ``BrowserProcessor`` uses it to record the browser's
-   requests and for settings such as the user agent.
-3. Install Firefox, or Chrome and a matching version of ChromeDriver.
-
-``executable`` sets the browser to launch. If it isn't set, ``BrowserProcessor`` looks for ``firefox`` and then
-``chromedriver``. ``options`` sets extra command-line arguments for the browser, by default ``--headless``.
-
-Each page open in a browser occupies a toe thread until the browser is done with it, so set ``maxToeThreads`` to at
-least the total ``concurrency`` of all browsers, plus some threads for fetching other URIs.
+- ``concurrency`` is the maximum number of pages open at once in each browser. Each open page occupies a toe thread until
+  the browser is done with it, so set ``maxToeThreads`` to at least the total ``concurrency`` of all browsers, plus some
+  threads for fetching other URIs.
+- ``executable`` is the browser to launch: Firefox, or ChromeDriver to use Chrome. If it isn't set, ``BrowserProcessor``
+  looks for ``firefox`` and then ``chromedriver``.
+- ``options`` are extra command-line arguments for the executable. By default Firefox is run headless. Setting this
+  replaces the default, so include ``-headless`` unless you want Firefox's window to be shown. With a local ChromeDriver
+  they're passed to ChromeDriver rather than Chrome, which always runs headless.
 
 Configuring behaviors
 ~~~~~~~~~~~~~~~~~~~~~
@@ -1189,7 +1225,7 @@ Pages on the same site usually share stylesheets, scripts, fonts and images. The
 some of them again, but it isn't shared between browsers and is lost when a browser restarts. Heritrix can also keep an
 index of responses written to WARC files and replay recent captures to the browser instead of fetching them again.
 
-To enable this, uncomment the ``captureIndex`` bean in the default profile:
+The browser profiles have this enabled. To enable it in other jobs, add the ``captureIndex`` bean:
 
 .. tab:: XML
 

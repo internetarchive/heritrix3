@@ -62,6 +62,8 @@ Get Engine Status
         <profiles>
           <value>Defaults (XML)</value>
           <value>Defaults (Groovy)</value>
+          <value>Browser (XML)</value>
+          <value>Browser (Groovy)</value>
           <value>myprofile</value>
         </profiles>
       </engine>
@@ -111,7 +113,8 @@ Create New Job
 
    Creates a new crawl job from the selected profile. If no profile is
    supplied, ``Defaults (XML)`` is used. Built-in profiles include
-   ``Defaults (XML)`` and ``Defaults (Groovy)``. Existing job profiles may
+   ``Defaults (XML)`` and ``Defaults (Groovy)``, and ``Browser (XML)`` and
+   ``Browser (Groovy)`` for browser-based crawling. Existing job profiles may
    also be selected by passing the profile job's short name.
 
    :form action: must be ``create``
