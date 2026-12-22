@@ -618,6 +618,11 @@ ScrollDownBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ScrollDownBehavior
 
+ScrollToTopBehavior
+~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.ScrollToTopBehavior
+
 Miscellaneous Processors
 ------------------------
 

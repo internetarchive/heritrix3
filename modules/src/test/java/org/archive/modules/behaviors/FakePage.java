@@ -62,6 +62,11 @@ class FakePage implements Page {
     }
 
     @Override
+    public boolean awaitNetworkIdle() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void logUriError(URIException e, String link) {
         throw new UnsupportedOperationException();
     }

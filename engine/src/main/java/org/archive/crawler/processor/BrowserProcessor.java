@@ -353,13 +353,9 @@ public class BrowserProcessor extends Processor {
             }
 
             // Wait for requests the behaviors triggered, such as lazy-loaded images
-            if (!behaviors.isEmpty()) {
-                page.networkActivity().restartIdlePeriod();
-                if (!page.networkActivity().awaitIdleFor(Duration.ofMillis(500),
-                        Duration.ofSeconds(30))) {
-                    logger.log(System.Logger.Level.DEBUG,
-                            "Timed out waiting network activity to stop after behaviors on {0}", curi);
-                }
+            if (!behaviors.isEmpty() && !page.awaitNetworkIdle()) {
+                logger.log(System.Logger.Level.DEBUG,
+                        "Timed out waiting network activity to stop after behaviors on {0}", curi);
             }
 
             curi.getAnnotations().add("browser");
@@ -1363,6 +1359,18 @@ public class BrowserProcessor extends Processor {
             String data = webdriver().browsingContext()
                     .captureScreenshot(context(), origin, format, clip).data();
             return Base64.getDecoder().decode(data);
+        }
+
+        @Override
+        public boolean awaitNetworkIdle() {
+            networkActivity().restartIdlePeriod();
+            try {
+                return networkActivity().awaitIdleFor(Duration.ofMillis(500),
+                        Duration.ofSeconds(30));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
 
         @Override

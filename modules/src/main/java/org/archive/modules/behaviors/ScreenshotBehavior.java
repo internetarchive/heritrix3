@@ -42,7 +42,8 @@ import java.io.UncheckedIOException;
  * with a different {@code uriPrefix}.
  * <p>
  * Behaviors run in the order they're listed, so put this first to capture the page as it loaded,
- * before other behaviors scroll or click on it.
+ * before other behaviors scroll or click on it. To capture the page after the other behaviors
+ * have run, put this at the end with a {@link ScrollToTopBehavior} before it.
  */
 public class ScreenshotBehavior implements Behavior {
     public enum Format {

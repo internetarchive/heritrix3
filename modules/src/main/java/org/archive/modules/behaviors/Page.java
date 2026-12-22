@@ -48,6 +48,14 @@ public interface Page {
     byte[] screenshotFullPage(String mediaType, Double quality, int maxHeight);
 
     /**
+     * Waits until the page has made no network requests for a short period, giving requests
+     * that scripts start after a delay time to begin.
+     *
+     * @return false if the page was still making requests when the wait timed out
+     */
+    boolean awaitNetworkIdle();
+
+    /**
      * Logs a link found on the page that couldn't be parsed.
      */
     void logUriError(URIException e, String link);

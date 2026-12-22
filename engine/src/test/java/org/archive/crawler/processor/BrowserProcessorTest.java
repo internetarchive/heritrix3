@@ -7,6 +7,7 @@ import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
 import org.archive.modules.behaviors.ScreenshotBehavior;
 import org.archive.modules.behaviors.ScrollDownBehavior;
+import org.archive.modules.behaviors.ScrollToTopBehavior;
 import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.fetcher.DefaultServerCache;
 import org.archive.modules.fetcher.FetchHTTP2;
@@ -147,7 +148,8 @@ class BrowserProcessorTest {
         fullPageJpeg.setMaxPageHeight(2000);
         fullPageJpeg.setFormat(ScreenshotBehavior.Format.JPEG);
         browserProcessor.setBehaviors(List.of(new ScreenshotBehavior(), thumbnail, fullPage,
-                fullPageJpeg, new ScrollDownBehavior(), screenshot("urn:scrolled:")));
+                fullPageJpeg, new ScrollDownBehavior(), screenshot("urn:scrolled:"),
+                new ScrollToTopBehavior(), screenshot("urn:viewFinal:")));
         browserProcessor.setViewportWidth(1280);
         browserProcessor.setViewportHeight(720);
         try {
@@ -161,7 +163,7 @@ class BrowserProcessorTest {
                 bodies.put(resource.uriPrefix(), resource.body());
             }
             assertEquals(Set.of("urn:view:", "urn:thumbnail:", "urn:fullPage:", "urn:fullPageJpeg:",
-                    "urn:scrolled:"), bodies.keySet());
+                    "urn:scrolled:", "urn:viewFinal:"), bodies.keySet());
             assertImage("png", 1280, 720, bodies.get("urn:view:"));
             assertImage("JPEG", 640, 360, bodies.get("urn:thumbnail:"));
             // should be cut off at the maximum height
@@ -169,6 +171,8 @@ class BrowserProcessorTest {
             assertImage("JPEG", 1280, 2000, bodies.get("urn:fullPageJpeg:"));
             assertFalse(Arrays.equals(bodies.get("urn:view:"), bodies.get("urn:scrolled:")),
                     "scrolling down should change the view");
+            assertArrayEquals(bodies.get("urn:view:"), bodies.get("urn:viewFinal:"),
+                    "scrolling back to the top should restore the view");
         } finally {
             browserProcessor.setBehaviors(defaultBehaviors);
             browserProcessor.setViewportWidth(1920);
@@ -682,6 +686,7 @@ class BrowserProcessorTest {
                             }
                         </script>""";
                 case "/screenshot" -> body = """
+                        <style>html { scroll-behavior: smooth }</style>
                         <p>top</p>
                         <p style="margin-top: 3000px">bottom</p>""";
                 case "/download.bin" -> {
