@@ -448,6 +448,7 @@ http://example.example/example
     <bean class="org.archive.modules.warc.RevisitRecordBuilder"/>
     <bean class="org.archive.modules.warc.HttpRequestRecordBuilder"/>
     <bean class="org.archive.modules.warc.MetadataRecordBuilder"/>
+    <bean class="org.archive.modules.warc.AttachedResourceRecordBuilder"/>
    </list>
   </property>
   -->

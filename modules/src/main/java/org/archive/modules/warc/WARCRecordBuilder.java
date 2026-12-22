@@ -2,6 +2,7 @@ package org.archive.modules.warc;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.List;
 
 import org.archive.io.warc.WARCRecordInfo;
 import org.archive.modules.CrawlURI;
@@ -42,6 +43,16 @@ public interface WARCRecordBuilder {
      */
     WARCRecordInfo buildRecord(CrawlURI curi, URI concurrentTo)
             throws IOException;
+
+    /**
+     * Builds the warc records for this capture. Builders that write more than
+     * one record override this instead of {@link #buildRecord}.
+     */
+    default List<WARCRecordInfo> buildRecords(CrawlURI curi, URI concurrentTo)
+            throws IOException {
+        WARCRecordInfo record = buildRecord(curi, concurrentTo);
+        return record == null ? List.of() : List.of(record);
+    }
 
     void postWrite(WARCRecordInfo warcRecordInfo, CrawlURI curi);
 

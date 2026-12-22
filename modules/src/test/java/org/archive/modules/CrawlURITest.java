@@ -71,4 +71,14 @@ class CrawlURITest {
 
         assertEquals(HTMLLinkContext.IMG_SRC, restored.getOriginalViaContext());
     }
+
+    @Test
+    void processingCleanupDropsAttachedResources() throws Exception {
+        CrawlURI curi = new CrawlURI(UURIFactory.getInstance("https://example.com/"));
+        curi.getAttachedResources().add(new AttachedResource("urn:view:", "image/png", new byte[1]));
+
+        curi.processingCleanup();
+
+        assertEquals(0, curi.getAttachedResources().size());
+    }
 }

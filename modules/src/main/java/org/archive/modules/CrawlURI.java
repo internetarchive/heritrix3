@@ -623,6 +623,21 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
     }
 
     /**
+     * Extra content to write to the WARC file alongside this capture, such as screenshots, in
+     * the order it was added.
+     */
+    public List<AttachedResource> getAttachedResources() {
+        @SuppressWarnings("unchecked")
+        List<AttachedResource> resources =
+                (List<AttachedResource>) getData().get(A_ATTACHED_RESOURCES);
+        if (resources == null) {
+            resources = new ArrayList<>();
+            getData().put(A_ATTACHED_RESOURCES, resources);
+        }
+        return resources;
+    }
+
+    /**
      * Get total hops from seed. 
      * @return int hops count
      */
@@ -827,6 +842,7 @@ implements Reporter, Serializable, OverlayContext, Comparable<CrawlURI> {
         outLinks = null;
         
         this.revisitProfile = null;
+        getData().remove(A_ATTACHED_RESOURCES);
         
         // XXX er uh surprised this wasn't here before?
         fetchType = FetchType.UNKNOWN;

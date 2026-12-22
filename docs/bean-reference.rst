@@ -752,6 +752,11 @@ WARCWriterChainProcessor
 
 .. bean-doc:: org.archive.modules.writer.WARCWriterChainProcessor
 
+AttachedResourceRecordBuilder
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.warc.AttachedResourceRecordBuilder
+
 DnsResponseRecordBuilder
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
