@@ -44,6 +44,7 @@ import org.eclipse.jetty.http.*;
 import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.ClientConnectionFactoryOverHTTP2;
+import org.eclipse.jetty.http2.hpack.HpackException;
 import org.eclipse.jetty.http3.client.HTTP3Client;
 import org.eclipse.jetty.http3.client.HTTP3ClientQuicConfiguration;
 import org.eclipse.jetty.http3.client.transport.ClientConnectionFactoryOverHTTP3;
@@ -243,36 +244,29 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
         beginRecording(curi, recorder);
 
         try {
-            UURI uuri = curi.getUURI();
-            // newRequest() calls Java's URI.create() which rejects some UURIs, so instead pass a dummy value
-            // and then override all the components
-            Request request = httpClient.newRequest("http://dummy")
-                    .scheme(uuri.getScheme())
-                    .host(uuri.getHost())
-                    .port(URIUtil.normalizePortForScheme(uuri.getScheme(), uuri.getPort()))
-                    .path(new String(uuri.getRawPathQuery()))
-                    .timeout(getTimeoutSeconds(), TimeUnit.SECONDS)
-                    .method(curi.getFetchType() == CrawlURI.FetchType.HTTP_POST ? HttpMethod.POST : HttpMethod.GET)
-                    .agent(getUserAgentProvider().getUserAgent())
-                    .tag(getProxy());
-            if (!uuri.getScheme().equals("https")) {
-                request.version(HttpVersion.HTTP_1_1);
-            } else if (useHTTP3 && curi.getFetchAttempts() == 0) {
-                // use HTTP/3 if we've seen an Alt-Svc header
-                CrawlServer crawlServer = serverCache.getServerFor(uuri);
-                int http3Port = crawlServer.getHttp3AltSvcPort();
-                if (http3Port > 0) {
-                    // TODO: Support alternate Alt-Svc ports for HTTP/3.
-                    //   Tricky to do because we need to preserve the original request URI.
-                    //   Maybe changing the port in resolveSocketAddress() would work?
-                    if (http3Port == uuri.getPort() || (uuri.getPort() == -1 && http3Port == 443)) {
-                        request.version(HttpVersion.HTTP_3);
-                    }
+            Request request = createRequest(curi);
+            request.send(listener);
+            Response response;
+            try {
+                response = listener.get(getTimeoutSeconds(), TimeUnit.SECONDS);
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof HpackException) {
+                    // If the server sent an invalid HTTP/2 header, downgrade server to HTTP/1.1
+                    // For example some servers send header values starting with spaces, which
+                    // browsers accept, but Jetty refuses.
+                    logger.info(curi + ": falling back to HTTP/1.1 for server: " + e.getCause());
+                    serverCache.getServerFor(curi.getUURI()).setHttp1Only(true);
+
+                    // Retry request with HTTP/1.1
+                    listener = new InputStreamResponseListener();
+                    request = createRequest(curi);
+                    request.send(listener);
+                    response = listener.get(getTimeoutSeconds(), TimeUnit.SECONDS);
+                } else {
+                    throw e;
                 }
             }
-            request.send(listener);
             recordRequest(request, recorder);
-            Response response = listener.get(getTimeoutSeconds(), TimeUnit.SECONDS);
             handleAltSvcHeader(curi, response);
             curi.getRecorder().inputWrap(null);
             updateCrawlURIWithResponseHeader(curi, response);
@@ -300,6 +294,37 @@ public class FetchHTTP2 extends Processor implements Lifecycle, InitializingBean
             recorder.closeRecorders();
             updateCrawlURIOnCompletion(curi, recorder);
         }
+    }
+
+    private Request createRequest(CrawlURI curi) throws URIException {
+        UURI uuri = curi.getUURI();
+        // newRequest() calls Java's URI.create() which rejects some UURIs, so instead pass a dummy value
+        // and then override all the components
+        Request request = httpClient.newRequest("http://dummy")
+                .scheme(uuri.getScheme())
+                .host(uuri.getHost())
+                .port(URIUtil.normalizePortForScheme(uuri.getScheme(), uuri.getPort()))
+                .path(new String(uuri.getRawPathQuery()))
+                .timeout(getTimeoutSeconds(), TimeUnit.SECONDS)
+                .method(curi.getFetchType() == CrawlURI.FetchType.HTTP_POST ? HttpMethod.POST : HttpMethod.GET)
+                .agent(getUserAgentProvider().getUserAgent())
+                .tag(getProxy());
+        CrawlServer crawlServer = serverCache.getServerFor(uuri);
+        if (!uuri.getScheme().equals("https") || crawlServer.isHttp1Only()) {
+            request.version(HttpVersion.HTTP_1_1);
+        } else if (useHTTP3 && curi.getFetchAttempts() == 0) {
+            // use HTTP/3 if we've seen an Alt-Svc header
+            int http3Port = crawlServer.getHttp3AltSvcPort();
+            if (http3Port > 0) {
+                // TODO: Support alternate Alt-Svc ports for HTTP/3.
+                //   Tricky to do because we need to preserve the original request URI.
+                //   Maybe changing the port in resolveSocketAddress() would work?
+                if (http3Port == uuri.getPort() || (uuri.getPort() == -1 && http3Port == 443)) {
+                    request.version(HttpVersion.HTTP_3);
+                }
+            }
+        }
+        return request;
     }
 
     public String getHttpProxyHost() {
