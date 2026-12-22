@@ -60,6 +60,8 @@ public class Engine {
     {
         builtinProfiles.put("Defaults (XML)", "/org/archive/crawler/restlet/profile-crawler-beans.cxml");
         builtinProfiles.put("Defaults (Groovy)", "/org/archive/crawler/restlet/profile-crawler-beans.groovy");
+        builtinProfiles.put("Browser (XML)", "/org/archive/crawler/restlet/profile-browser-crawler-beans.cxml");
+        builtinProfiles.put("Browser (Groovy)", "/org/archive/crawler/restlet/profile-browser-crawler-beans.groovy");
     }
 
     public Engine(File jobsDir) {

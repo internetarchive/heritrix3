@@ -43,6 +43,21 @@ public class EngineTest {
     }
 
     @Test
+    public void testCreateNewJobWithBrowserProfiles() throws IOException {
+        Path jobsDir = tempDir.resolve("jobsDir");
+        Files.createDirectories(jobsDir);
+        Path xmlJob = jobsDir.resolve("xmlJob");
+        Path groovyJob = jobsDir.resolve("groovyJob");
+        Engine engine = new Engine(jobsDir.toFile());
+
+        assertTrue(engine.createNewJobWithDefaults(xmlJob.toFile(), "Browser (XML)"));
+        assertTrue(engine.createNewJobWithDefaults(groovyJob.toFile(), "Browser (Groovy)"));
+
+        assertTrue(Files.exists(xmlJob.resolve("crawler-beans.cxml")));
+        assertTrue(Files.exists(groovyJob.resolve("crawler-beans.groovy")));
+    }
+
+    @Test
     public void testCreateNewJobRejectsUnknownProfile() throws IOException {
         Path jobsDir = tempDir.resolve("jobsDir");
         Files.createDirectories(jobsDir);
@@ -62,7 +77,8 @@ public class EngineTest {
         Files.write(profileDir.resolve("profile-crawler-beans.cxml"), profileConfig.getBytes());
         Engine engine = new Engine(jobsDir.toFile());
 
-        assertEquals(List.of("Defaults (XML)", "Defaults (Groovy)", "profile-example"),
+        assertEquals(List.of("Defaults (XML)", "Defaults (Groovy)", "Browser (XML)",
+                        "Browser (Groovy)", "profile-example"),
                 engine.getProfileNames());
 
         Path newJobDir = jobsDir.resolve("copiedJob");

@@ -20,6 +20,7 @@ This is a maven multi-module project.
 - `engine/src/main/java/org/archive/crawler/restlet`: Java code for the web UI
 - `engine/src/main/resources/org/archive/crawler/restlet/profile-crawler-beans.groovy`: default Groovy job config
 - `engine/src/main/resources/org/archive/crawler/restlet/profile-crawler-beans.cxml`: default XML job config
+- `engine/src/main/resources/org/archive/crawler/restlet/profile-browser-crawler-beans.{cxml,groovy}`: job configs for browser-based crawling
 - `engine/src/main/resources/org/archive/crawler/restlet`: Freemarker templates and assets for the web UI
 - `modules/`: modules (Spring Beans) that can be configured in a crawl job
 
@@ -42,7 +43,8 @@ them unless the change affects the browser integration or you're asked to.
 - Wrap Java lines at 100 characters, including javadoc and comments. You can break this rule if it
   would make the code easier to read.
 - When updating the default profile make sure to apply the changes to both XML (profile-crawler-beans.cxml) and 
-  Groovy (profile-crawler-beans.groovy). Don't reference Github issues in profile comments.
+  Groovy (profile-crawler-beans.groovy), and to the browser profiles (profile-browser-crawler-beans.cxml and
+  profile-browser-crawler-beans.groovy). Don't reference Github issues in profile comments.
 - In commit messages, use the imperative for the change itself ("Add X"), the present tense for
   code the commit leaves as it is ("the XML profile has X"), and the past tense for code and
   behaviour the commit changes or removes ("the Groovy profile omitted X, so it rejected Y").
