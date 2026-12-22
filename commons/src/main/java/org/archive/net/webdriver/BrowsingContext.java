@@ -32,9 +32,14 @@ public interface BrowsingContext extends BiDiModule {
 
     CompletableFuture<GetTreeResult> getTreeAsync(long maxDepth);
 
+    void setViewport(Context context, Viewport viewport, Double devicePixelRatio);
+
     enum CreateType {tab, window}
 
     enum ReadinessState {none, interactive, complete}
+
+    record Viewport(int width, int height) {
+    }
 
     record CreateResult(Context context) {
     }

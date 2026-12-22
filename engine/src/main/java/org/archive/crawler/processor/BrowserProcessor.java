@@ -146,6 +146,8 @@ public class BrowserProcessor extends Processor {
     protected String executable;
     protected List<String> options = List.of("--headless");
     protected int concurrency = 20;
+    protected int viewportWidth = 1920;
+    protected int viewportHeight = 1080;
     protected List<?> browsers = List.of("local");
     protected int minBrowsers = 1;
     protected int browserIdleTimeoutSeconds = 300;
@@ -312,6 +314,8 @@ public class BrowserProcessor extends Processor {
             pages.put(pageId, page);
             pageIdsByContext.put(tab, pageId);
             interceptRequests(driver, tab);
+            driver.browsingContext().setViewport(tab,
+                    new BrowsingContext.Viewport(viewportWidth, viewportHeight), 1.0);
             BrowsingContext.NavigateResult navigation;
 
             try {
@@ -689,6 +693,28 @@ public class BrowserProcessor extends Processor {
      */
     public void setConcurrency(int concurrency) {
         this.concurrency = concurrency;
+    }
+
+    public int getViewportWidth() {
+        return viewportWidth;
+    }
+
+    /**
+     * Width in pixels of the browser window.
+     */
+    public void setViewportWidth(int viewportWidth) {
+        this.viewportWidth = viewportWidth;
+    }
+
+    public int getViewportHeight() {
+        return viewportHeight;
+    }
+
+    /**
+     * Height in pixels of the browser window.
+     */
+    public void setViewportHeight(int viewportHeight) {
+        this.viewportHeight = viewportHeight;
     }
 
     public int getMinBrowsers() {
