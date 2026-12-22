@@ -33,9 +33,13 @@ import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.transport.HttpResponse;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http2.HTTP2Connection;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
+import org.eclipse.jetty.io.Connection;
 import org.eclipse.jetty.io.Content;
+import org.eclipse.jetty.io.EndPoint;
 import org.eclipse.jetty.proxy.ProxyHandler;
+import org.eclipse.jetty.server.Connector;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
@@ -63,6 +67,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
@@ -342,18 +347,8 @@ public class FetchHTTP2Test {
 
     @Test
     public void testAuthorityOmitsDefaultPort() throws Exception {
-        String password = "password";
-        Path keystore = tempDir.resolve("keystore");
-        KeyTool.main(new String[]{"-keystore", keystore.toString(), "-storepass", password,
-                "-keypass", password, "-alias", "jetty", "-genkey", "-keyalg", "EC",
-                "-dname", "CN=localhost", "-validity", "3650"});
-        var sslContextFactory = new SslContextFactory.Server();
-        sslContextFactory.setKeyStorePath(keystore.toString());
-        sslContextFactory.setKeyStorePassword(password);
-        var httpsConfig = new HttpConfiguration();
-        var customizer = new SecureRequestCustomizer();
-        customizer.setSniHostCheck(false);
-        httpsConfig.addCustomizer(customizer);
+        var sslContextFactory = createServerSslContextFactory();
+        var httpsConfig = createHttpsConfig();
         var alpn = new ALPNServerConnectionFactory("h2");
         var loopback = Inet4Address.getLoopbackAddress();
         Server jetty = new Server();
@@ -406,18 +401,8 @@ public class FetchHTTP2Test {
 
     @Test
     public void testSslTrustLevel() throws Exception {
-        String password = "password";
-        Path keystore = tempDir.resolve("keystore");
-        KeyTool.main(new String[]{"-keystore", keystore.toString(), "-storepass", password,
-                "-keypass", password, "-alias", "jetty", "-genkey", "-keyalg", "EC",
-                "-dname", "CN=localhost", "-validity", "3650"});
-        var sslContextFactory = new SslContextFactory.Server();
-        sslContextFactory.setKeyStorePath(keystore.toString());
-        sslContextFactory.setKeyStorePassword(password);
-        var httpsConfig = new HttpConfiguration();
-        var customizer = new SecureRequestCustomizer();
-        customizer.setSniHostCheck(false);
-        httpsConfig.addCustomizer(customizer);
+        var sslContextFactory = createServerSslContextFactory();
+        var httpsConfig = createHttpsConfig();
         Server jetty = new Server();
         var httpsConnector = new ServerConnector(jetty, sslContextFactory,
                 new HttpConnectionFactory(httpsConfig));
@@ -445,6 +430,88 @@ public class FetchHTTP2Test {
         } finally {
             jetty.stop();
         }
+    }
+
+    @Test
+    public void testFallbackToHttp1OnInvalidHttp2Header() throws Exception {
+        var httpsConfig = createHttpsConfig();
+        var alpn = new ALPNServerConnectionFactory("h2", "http/1.1");
+        var http2 = new HTTP2ServerConnectionFactory(httpsConfig) {
+            @Override
+            public Connection newConnection(Connector connector, EndPoint endPoint) {
+                var connection = (HTTP2Connection) super.newConnection(connector, endPoint);
+                // let the server send invalid headers
+                connection.getSession().getGenerator().getHpackEncoder().setValidateEncoding(false);
+                return connection;
+            }
+        };
+        Server jetty = new Server();
+        var connector = new ServerConnector(jetty,
+                new SslConnectionFactory(createServerSslContextFactory(), alpn.getProtocol()),
+                alpn, http2, new HttpConnectionFactory(httpsConfig));
+        connector.setHost(Inet4Address.getLoopbackAddress().getHostAddress());
+        jetty.addConnector(connector);
+        var requests = new CopyOnWriteArrayList<String>();
+        jetty.setHandler(new Handler.Abstract() {
+            @Override
+            public boolean handle(Request request, Response response, Callback callback) {
+                String path = request.getHttpURI().getPath();
+                requests.add(request.getConnectionMetaData().getHttpVersion() + " " + path);
+                if (path.equals("/invalid")) response.getHeaders().put("X-test", " leading space");
+                Content.Sink.write(response, true, "ok", callback);
+                return true;
+            }
+        });
+        jetty.start();
+        try {
+            String baseUrl = "https://127.0.0.1:" + connector.getLocalPort();
+            fetcher.start();
+
+            assertEquals("ok", fetchBody(baseUrl + "/before"));
+
+            var curi = new CrawlURI(UURIFactory.getInstance(baseUrl + "/invalid"));
+            curi.setRecorder(recorder);
+            fetcher.innerProcess(curi);
+            assertEquals(200, curi.getFetchStatus());
+            assertEquals("leading space", curi.getHttpResponseHeader("X-test"));
+            assertEquals("ok", recorder.getContentReplayPrefixString(100));
+            assertFalse(curi.getAnnotations().contains("h2"));
+            assertTrue(curi.getNonFatalFailures().isEmpty());
+            try (var replay = recorder.getRecordedOutput().getReplayInputStream()) {
+                String recorded = new String(replay.readAllBytes(), StandardCharsets.ISO_8859_1);
+                assertEquals(0, recorded.lastIndexOf("GET /invalid HTTP/1.1\r\n"), recorded);
+            }
+
+            assertEquals("ok", fetchBody(baseUrl + "/after"));
+            assertEquals(List.of(
+                "HTTP/2.0 /before",  // initial request should use h2
+                "HTTP/2.0 /invalid", // this one fails parsing
+                "HTTP/1.1 /invalid", // fallback to HTTP/1.1
+                "HTTP/1.1 /after"),  // subsequent requests to same servers should also use HTTP/1.1
+                requests);
+        } finally {
+            jetty.stop();
+        }
+    }
+
+    private SslContextFactory.Server createServerSslContextFactory() throws Exception {
+        String password = "password";
+        Path keystore = tempDir.resolve("keystore");
+        KeyTool.main(new String[]{"-keystore", keystore.toString(), "-storepass", password,
+                "-keypass", password, "-alias", "jetty", "-genkey", "-keyalg", "EC",
+                "-dname", "CN=localhost", "-validity", "3650"});
+        var sslContextFactory = new SslContextFactory.Server();
+        sslContextFactory.setKeyStorePath(keystore.toString());
+        sslContextFactory.setKeyStorePassword(password);
+        return sslContextFactory;
+    }
+
+    private static HttpConfiguration createHttpsConfig() {
+        var httpsConfig = new HttpConfiguration();
+        var customizer = new SecureRequestCustomizer();
+        customizer.setSniHostCheck(false);
+        httpsConfig.addCustomizer(customizer);
+        return httpsConfig;
     }
 
     private int fetchStatus(TrustLevel trustLevel, String url, ServerConnector connector)

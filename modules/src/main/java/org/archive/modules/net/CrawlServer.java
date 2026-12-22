@@ -82,6 +82,10 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
     protected int http3Port;
     protected long http3Expiry;
 
+    // transient to not break checkpoint compatibility, retrying HTTP/2 occasionally is fine
+    // consider removing transient here when making breaking changes to this class
+    private transient volatile boolean http1Only;
+
     protected Soft404Detector.State soft404State;
 
     /**
@@ -301,6 +305,18 @@ public class CrawlServer implements Serializable, FetchStats.HasFetchStats, Iden
      */
     public synchronized long getHttp3AltSvcExpiry() {
         return http3Expiry;
+    }
+
+    /**
+     * Whether to only allow HTTP/1 requests to this server. This is a fallback for servers that
+     * generate HTTP/2 responses that we can't parse.
+     */
+    public boolean isHttp1Only() {
+        return http1Only;
+    }
+
+    public void setHttp1Only(boolean http1Only) {
+        this.http1Only = http1Only;
     }
 
     /**

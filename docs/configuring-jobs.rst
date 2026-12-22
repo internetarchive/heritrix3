@@ -786,7 +786,8 @@ To use HTTP/2 the ``FetchHTTP`` bean should replaced with ``FetchHTTP2``:
 .. bean-example:: org.archive.modules.fetcher.FetchHTTP2
 
 ``FetchHTTP2`` will use HTTP/1.1 for non-https URLs and for servers that do not support HTTP/2. Requests that used HTTP/2
-will be annotated with ``h2`` in the crawl log and ``WARC-Protocol`` header.
+will be annotated with ``h2`` in the crawl log and ``WARC-Protocol`` header. If a server sends response headers that are
+invalid in HTTP/2, the request is retried using HTTP/1.1, which is then used for all further requests to that server.
 
 Note that ``FetchHTTP2`` currently only supports a limited subset of the ``FetchHTTP`` options.
 
