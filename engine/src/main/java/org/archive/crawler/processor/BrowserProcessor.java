@@ -892,7 +892,7 @@ public class BrowserProcessor extends Processor {
         public void onHeaders(org.eclipse.jetty.client.Response response) {
             try {
                 String header = FetchHTTP2.formatResponseHeader(response);
-                responseRecorder.write(ByteBuffer.wrap(header.getBytes(StandardCharsets.US_ASCII)));
+                responseRecorder.write(ByteBuffer.wrap(header.getBytes(StandardCharsets.ISO_8859_1)));
             } catch (Exception e) {
                 logger.log(ERROR, "Error recording response header of " + curi, e);
                 recordingFailed = true;
