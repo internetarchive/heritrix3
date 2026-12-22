@@ -116,6 +116,8 @@ public class BrowserProcessor extends Processor {
             // disable downloads by setting to something that can't be created as a directory
             "browser.download.dir", "/dev/null",
             "browser.download.folderList", 2,
+            // stop scrollbars taking up part of the viewport width
+            "ui.useOverlayScrollbars", 1,
             // Firefox 153 ESR on Linux kills tabs' content processes mid-load with site isolation on
             "fission.autostart", false);
     // Firefox doesn't seem to allow setting prefs via capabilities with bidi
@@ -1193,6 +1195,7 @@ public class BrowserProcessor extends Processor {
                     "proxy", new Session.ProxyConfiguration("manual", proxyAddress, proxyAddress));
             var chromeArgs = new ArrayList<>(options());
             chromeArgs.add("proxy-bypass-list=<-loopback>");
+            chromeArgs.add("hide-scrollbars");
             String browserName = ((GridBrowser) config).getBrowserName();
             // no catch-all, as Grid may prefer it over the others
             var firstMatch = new ArrayList<Map<String,Object>>();
@@ -1243,7 +1246,7 @@ public class BrowserProcessor extends Processor {
                     Map.of("browserName", "chrome",
                             "goog:chromeOptions", Map.of(
                                     "args", List.of("headless=new", "user-data-dir=" + profileDir,
-                                            "proxy-bypass-list=<-loopback>"),
+                                            "proxy-bypass-list=<-loopback>", "hide-scrollbars"),
                                     "prefs", Map.of("download_restrictions", 3))),
                     // Fallback for other browsers
                     Map.of()
