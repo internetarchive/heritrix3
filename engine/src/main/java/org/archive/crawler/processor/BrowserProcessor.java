@@ -316,6 +316,7 @@ public class BrowserProcessor extends Processor {
             interceptRequests(driver, tab);
             driver.browsingContext().setViewport(tab,
                     new BrowsingContext.Viewport(viewportWidth, viewportHeight), 1.0);
+            curi.getAttachedResources().clear();
             BrowsingContext.NavigateResult navigation;
 
             try {
@@ -1342,6 +1343,26 @@ public class BrowserProcessor extends Processor {
         @Override
         public <T> T evalPromise(String script, Object... args) {
             return callFunction(script, true, args);
+        }
+
+        @Override
+        public byte[] screenshot(String mediaType, Double quality) {
+            return captureScreenshot(BrowsingContext.Origin.viewport, mediaType, quality, null);
+        }
+
+        @Override
+        public byte[] screenshotFullPage(String mediaType, Double quality, int maxHeight) {
+            // the browser trims the clip to the page's width
+            var clip = new BrowsingContext.BoxClipRectangle(0, 0, Integer.MAX_VALUE, maxHeight);
+            return captureScreenshot(BrowsingContext.Origin.document, mediaType, quality, clip);
+        }
+
+        private byte[] captureScreenshot(BrowsingContext.Origin origin, String mediaType,
+                                         Double quality, BrowsingContext.BoxClipRectangle clip) {
+            var format = new BrowsingContext.ImageFormat(mediaType, quality);
+            String data = webdriver().browsingContext()
+                    .captureScreenshot(context(), origin, format, clip).data();
+            return Base64.getDecoder().decode(data);
         }
 
         @Override

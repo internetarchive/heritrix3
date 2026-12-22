@@ -5,6 +5,8 @@ import org.archive.bdb.BdbModule;
 import org.archive.crawler.framework.CrawlController;
 import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
+import org.archive.modules.behaviors.ScreenshotBehavior;
+import org.archive.modules.behaviors.ScrollDownBehavior;
 import org.archive.modules.extractor.LinkContext;
 import org.archive.modules.fetcher.DefaultServerCache;
 import org.archive.modules.fetcher.FetchHTTP2;
@@ -21,6 +23,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -126,6 +130,67 @@ class BrowserProcessorTest {
                     "should have extracted the links from every page of the pagination");
         } finally {
             browserProcessor.setBehaviors(defaultBehaviors);
+        }
+    }
+
+    @Test
+    public void testScreenshots() throws IOException, InterruptedException {
+        var defaultBehaviors = browserProcessor.getBehaviors();
+        var thumbnail = screenshot("urn:thumbnail:");
+        thumbnail.setScaleToWidth(640);
+        thumbnail.setFormat(ScreenshotBehavior.Format.JPEG);
+        var fullPage = screenshot("urn:fullPage:");
+        fullPage.setFullPage(true);
+        fullPage.setMaxPageHeight(2000);
+        var fullPageJpeg = screenshot("urn:fullPageJpeg:");
+        fullPageJpeg.setFullPage(true);
+        fullPageJpeg.setMaxPageHeight(2000);
+        fullPageJpeg.setFormat(ScreenshotBehavior.Format.JPEG);
+        browserProcessor.setBehaviors(List.of(new ScreenshotBehavior(), thumbnail, fullPage,
+                fullPageJpeg, new ScrollDownBehavior(), screenshot("urn:scrolled:")));
+        browserProcessor.setViewportWidth(1280);
+        browserProcessor.setViewportHeight(720);
+        try {
+            CrawlURI crawlURI = newCrawlURI(baseUrl + "screenshot");
+            fetcher.process(crawlURI);
+            assertEquals(200, crawlURI.getFetchStatus());
+            browserProcessor.innerProcess(crawlURI);
+
+            var bodies = new HashMap<String, byte[]>();
+            for (AttachedResource resource : crawlURI.getAttachedResources()) {
+                bodies.put(resource.uriPrefix(), resource.body());
+            }
+            assertEquals(Set.of("urn:view:", "urn:thumbnail:", "urn:fullPage:", "urn:fullPageJpeg:",
+                    "urn:scrolled:"), bodies.keySet());
+            assertImage("png", 1280, 720, bodies.get("urn:view:"));
+            assertImage("JPEG", 640, 360, bodies.get("urn:thumbnail:"));
+            // should be cut off at the maximum height
+            assertImage("png", 1280, 2000, bodies.get("urn:fullPage:"));
+            assertImage("JPEG", 1280, 2000, bodies.get("urn:fullPageJpeg:"));
+            assertFalse(Arrays.equals(bodies.get("urn:view:"), bodies.get("urn:scrolled:")),
+                    "scrolling down should change the view");
+        } finally {
+            browserProcessor.setBehaviors(defaultBehaviors);
+            browserProcessor.setViewportWidth(1920);
+            browserProcessor.setViewportHeight(1080);
+        }
+    }
+
+    private static ScreenshotBehavior screenshot(String uriPrefix) {
+        var behavior = new ScreenshotBehavior();
+        behavior.setUriPrefix(uriPrefix);
+        return behavior;
+    }
+
+    private static void assertImage(String format, int width, int height, byte[] body)
+            throws IOException {
+        try (var in = ImageIO.createImageInputStream(new ByteArrayInputStream(body))) {
+            var reader = ImageIO.getImageReaders(in).next();
+            reader.setInput(in);
+            assertEquals(format, reader.getFormatName());
+            assertEquals(width, reader.getWidth(0));
+            assertEquals(height, reader.getHeight(0));
+            reader.dispose();
         }
     }
 
@@ -616,6 +681,9 @@ class BrowserProcessorTest {
                                 if (page >= 3) document.getElementById('next').disabled = true;
                             }
                         </script>""";
+                case "/screenshot" -> body = """
+                        <p>top</p>
+                        <p style="margin-top: 3000px">bottom</p>""";
                 case "/download.bin" -> {
                     body = "sample-download-file";
                     exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=heritrix-test.bin");

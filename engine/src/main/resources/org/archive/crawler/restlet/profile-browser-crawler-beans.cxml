@@ -340,6 +340,22 @@ http://example.example/example
        </property> -->
 
   <!-- The values below are examples rather than defaults. -->
+  <!-- <property name="behaviors">
+        <list>
+         <bean class="org.archive.modules.behaviors.ScreenshotBehavior" />
+         <bean class="org.archive.modules.behaviors.ScreenshotBehavior">
+          <property name="uriPrefix" value="urn:thumbnail:" />
+          <property name="scaleToWidth" value="640" />
+          <property name="format" value="JPEG" />
+         </bean>
+         <bean class="org.archive.modules.behaviors.ScreenshotBehavior">
+          <property name="uriPrefix" value="urn:fullPage:" />
+          <property name="fullPage" value="true" />
+         </bean>
+         <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
+         <bean class="org.archive.modules.behaviors.ExtractLinksBehavior" />
+        </list>
+       </property> -->
   <!-- <property name="executable" value="/usr/bin/chromedriver" /> -->
   <!-- <property name="options">
         <list>

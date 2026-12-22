@@ -608,6 +608,11 @@ ExtractLinksBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ExtractLinksBehavior
 
+ScreenshotBehavior
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.ScreenshotBehavior
+
 ScrollDownBehavior
 ~~~~~~~~~~~~~~~~~~
 

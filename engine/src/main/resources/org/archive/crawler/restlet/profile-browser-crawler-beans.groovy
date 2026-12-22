@@ -324,6 +324,13 @@ http://example.example/example
         /*
          * The values below are examples rather than defaults.
          */
+        // behaviors = [
+        //         new ScreenshotBehavior(),
+        //         new ScreenshotBehavior(uriPrefix: 'urn:thumbnail:', scaleToWidth: 640, format: 'JPEG'),
+        //         new ScreenshotBehavior(uriPrefix: 'urn:fullPage:', fullPage: true),
+        //         new ScrollDownBehavior(),
+        //         new ExtractLinksBehavior()
+        // ]
         // executable = '/usr/bin/chromedriver'
         // options = ['-headless']
         // browsers = [
