@@ -23,6 +23,8 @@ import org.archive.modules.CrawlURI;
 import org.archive.net.UURIFactory;
 import org.archive.url.URIException;
 
+import java.time.Duration;
+
 /**
  * A page that returns a canned screenshot of its viewport.
  */
@@ -53,6 +55,16 @@ class FakePage implements Page {
 
     @Override
     public <T> T eval(String function, Object... args) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public <T> T eval(Duration timeout, String function, Object... args) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public <T> T evalUnsandboxed(Duration timeout, String function, Object... args) {
         throw new UnsupportedOperationException();
     }
 

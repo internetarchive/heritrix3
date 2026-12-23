@@ -22,6 +22,8 @@ package org.archive.modules.behaviors;
 import org.archive.modules.CrawlURI;
 import org.archive.url.URIException;
 
+import java.time.Duration;
+
 /**
  * Represents a {@link CrawlURI} loaded as web page that a @{@link Behavior} can
  * interact with.
@@ -38,12 +40,24 @@ public interface Page {
     <T> T eval(String function, Object... args);
 
     /**
-     * @deprecated {@link #eval} waits for promises too
+     * Like {@link #eval(String, Object...)}, but waits up to the given timeout instead of the
+     * default of 30 seconds. The function isn't stopped if it times out.
+     */
+    <T> T eval(Duration timeout, String function, Object... args);
+
+    /**
+     * @deprecated {@link #eval(String, Object...)} waits for promises too
      */
     @Deprecated
     default <T> T evalPromise(String function, Object... args) {
         return eval(function, args);
     }
+
+    /**
+     * Like {@link #eval(Duration, String, Object...)}, but runs the function in the same
+     * environment as the page's own scripts, so they can use each other's variables.
+     */
+    <T> T evalUnsandboxed(Duration timeout, String function, Object... args);
 
     /**
      * Takes a screenshot of the viewport.

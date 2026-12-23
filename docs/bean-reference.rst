@@ -628,6 +628,11 @@ ScreenshotBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ScreenshotBehavior
 
+ScriptBehavior
+~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.ScriptBehavior
+
 ScrollDownBehavior
 ~~~~~~~~~~~~~~~~~~
 

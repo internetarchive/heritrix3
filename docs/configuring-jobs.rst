@@ -1063,6 +1063,7 @@ After the page finishes loading, ``BrowserProcessor`` can run a set of behaviors
   ``excludeSelector`` to leave out other elements. List it after ``ScrollDownBehavior`` and ``ScrollToTopBehavior`` to
   include text that loads on scrolling.
 - ``SaveDomBehavior`` does the same with the page's DOM, as HTML that includes any changes made by JavaScript.
+- ``ScriptBehavior`` runs a custom ``script`` on the page.
 
 Behaviors run in the order they're listed:
 
