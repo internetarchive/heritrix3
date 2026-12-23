@@ -5,6 +5,8 @@ import org.archive.bdb.BdbModule;
 import org.archive.crawler.framework.CrawlController;
 import org.archive.modules.*;
 import org.archive.modules.behaviors.PaginationBehavior;
+import org.archive.modules.behaviors.SaveDomBehavior;
+import org.archive.modules.behaviors.SaveTextBehavior;
 import org.archive.modules.behaviors.ScreenshotBehavior;
 import org.archive.modules.behaviors.ScrollDownBehavior;
 import org.archive.modules.behaviors.ScrollToTopBehavior;
@@ -177,6 +179,46 @@ class BrowserProcessorTest {
             browserProcessor.setBehaviors(defaultBehaviors);
             browserProcessor.setViewportWidth(1920);
             browserProcessor.setViewportHeight(1080);
+        }
+    }
+
+    @Test
+    public void testSaveTextAndDom() throws IOException, InterruptedException {
+        var defaultBehaviors = browserProcessor.getBehaviors();
+        var customText = new SaveTextBehavior();
+        customText.setUriPrefix("urn:custom:");
+        customText.setExcludeSelector("p, details");
+        browserProcessor.setBehaviors(List.of(new SaveTextBehavior(), new SaveDomBehavior(),
+                customText));
+        try {
+            CrawlURI crawlURI = newCrawlURI(baseUrl + "components");
+            fetcher.process(crawlURI);
+            assertEquals(200, crawlURI.getFetchStatus());
+            browserProcessor.innerProcess(crawlURI);
+
+            var resources = crawlURI.getAttachedResources();
+            assertEquals(List.of("urn:text:", "urn:dom:", "urn:custom:"),
+                    resources.stream().map(AttachedResource::uriPrefix).toList());
+            assertEquals("""
+                    caf\u00e9
+                    outer slotted shadow
+                    fallback
+                    inner shadow
+                    line one
+                    line two
+                    shown
+                    summary
+                    details""", new String(resources.get(0).body(), StandardCharsets.UTF_8));
+            assertEquals("menu\nmenu",
+                    new String(resources.get(2).body(), StandardCharsets.UTF_8));
+            String html = new String(resources.get(1).body(), StandardCharsets.UTF_8);
+            assertTrue(html.startsWith("<!DOCTYPE html>\n<html lang=\"fr\"><head>"), html);
+            assertTrue(html.endsWith("</body></html>"), html);
+            assertTrue(html.contains("<p>caf\u00e9</p>"), html);
+            assertTrue(html.contains("<template shadowrootmode=\"open\"><p>inner shadow</p>"), html);
+            assertTrue(html.contains("<template shadowrootmode=\"closed\""), html);
+        } finally {
+            browserProcessor.setBehaviors(defaultBehaviors);
         }
     }
 
@@ -689,6 +731,40 @@ class BrowserProcessorTest {
                         <style>html { scroll-behavior: smooth }</style>
                         <p>top</p>
                         <p style="margin-top: 3000px">bottom</p>""";
+                case "/components" -> body = """
+                        <!DOCTYPE html>
+                        <html lang=fr>
+                        <div id=added></div>
+                        <div hidden>hidden</div>
+                        <div id=outer><b slot=used>slotted</b><b>unslotted</b></div>
+                        <div hidden><div id=hiddenHost></div></div>
+                        <div id=closed></div>
+                        <p>line
+                            <i> one</i><br>line two</p>
+                        <p style="visibility: hidden">invisible
+                            <span style="visibility: visible">shown</span></p>
+                        <details><summary>summary</summary>details</details>
+                        <video>video unsupported</video>
+                        <nav>menu</nav>
+                        <div role=navigation>menu</div>
+                        <script>
+                            document.getElementById('added').innerHTML = '<p>caf&eacute;</p>';
+                            function attach(host, html) {
+                                const root = host.attachShadow({mode: 'open'});
+                                root.innerHTML = html;
+                                return root;
+                            }
+                            const outer = attach(document.getElementById('outer'), `
+                                <style>p { color: red }</style>
+                                <p>outer <slot name=used>unused fallback</slot> shadow</p>
+                                <p><slot name=unused>fallback</slot></p>
+                                <div id=inner></div>`);
+                            attach(outer.getElementById('inner'), '<p>inner shadow</p>');
+                            attach(document.getElementById('hiddenHost'), '<p>hidden shadow</p>');
+                            document.getElementById('closed')
+                                .attachShadow({mode: 'closed', serializable: true})
+                                .innerHTML = '<p>closed shadow</p>';
+                        </script>""";
                 case "/download.bin" -> {
                     body = "sample-download-file";
                     exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=heritrix-test.bin");

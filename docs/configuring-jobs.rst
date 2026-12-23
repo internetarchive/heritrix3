@@ -1058,6 +1058,11 @@ After the page finishes loading, ``BrowserProcessor`` can run a set of behaviors
   each screenshot you want, such as a thumbnail and the full page, with a different ``uriPrefix``.
 - ``ScrollToTopBehavior`` waits for lazy-loaded content to finish loading and scrolls back to the top. List it before a
   ``ScreenshotBehavior`` that comes after ``ScrollDownBehavior``.
+- ``SaveTextBehavior`` writes the page's visible text to the WARC file as a resource record, for uses such as full-text
+  search. By default it leaves out navigation menus marked with ``<nav>`` or ``role="navigation"``. Set
+  ``excludeSelector`` to leave out other elements. List it after ``ScrollDownBehavior`` and ``ScrollToTopBehavior`` to
+  include text that loads on scrolling.
+- ``SaveDomBehavior`` does the same with the page's DOM, as HTML that includes any changes made by JavaScript.
 
 Behaviors run in the order they're listed:
 
