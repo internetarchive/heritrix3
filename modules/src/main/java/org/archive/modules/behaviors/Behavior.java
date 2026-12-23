@@ -22,6 +22,13 @@ package org.archive.modules.behaviors;
 public interface Behavior {
     void run(Page page);
 
+    /**
+     * Whether to run on the current page.
+     */
+    default boolean getEnabled() {
+        return true;
+    }
+
     default String report() {
         return "  Behavior: " + getClass().getName() + "\n";
     }

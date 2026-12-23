@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Extracts navigation links from the loaded page using JavaScript.
  */
-public class ExtractLinksBehavior implements Behavior {
+public class ExtractLinksBehavior extends AbstractBehavior {
     private final AtomicLong numberOfLinksExtracted = new AtomicLong(0);
 
     public void run(Page page) {
@@ -64,6 +64,6 @@ public class ExtractLinksBehavior implements Behavior {
 
     @Override
     public String report() {
-        return Behavior.super.report() + "    Links extracted: " + numberOfLinksExtracted.get() + "\n";
+        return super.report() + "    Links extracted: " + numberOfLinksExtracted.get() + "\n";
     }
 }

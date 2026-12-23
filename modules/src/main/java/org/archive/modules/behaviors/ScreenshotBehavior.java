@@ -46,7 +46,7 @@ import java.io.UncheckedIOException;
  * before other behaviors scroll or click on it. To capture the page after the other behaviors
  * have run, put this at the end with a {@link ScrollToTopBehavior} before it.
  */
-public class ScreenshotBehavior implements Behavior {
+public class ScreenshotBehavior extends AbstractBehavior {
     public enum Format {
         PNG("image/png", false), JPEG("image/jpeg", true);
 
@@ -59,13 +59,9 @@ public class ScreenshotBehavior implements Behavior {
         }
     }
 
-    private String uriPrefix = "urn:view:";
-    private boolean fullPage;
-    private int maxPageHeight = 10000;
-    private int scaleToWidth;
-    private Format format = Format.PNG;
-    private double quality = 0.9;
-
+    {
+        setUriPrefix("urn:view:");
+    }
     /**
      * Put before the page's URL to make the resource record's URI. It must end with a colon.
      * Give each screenshot of a page a different prefix.
@@ -74,95 +70,112 @@ public class ScreenshotBehavior implements Behavior {
      * {@code urn:thumbnail:}. Brozzler uses {@code screenshot:} and {@code thumbnail:}.
      */
     public void setUriPrefix(String uriPrefix) {
-        this.uriPrefix = UriUtils.checkUriPrefix(uriPrefix);
+        kp.put("uriPrefix", UriUtils.checkUriPrefix(uriPrefix));
     }
 
     public String getUriPrefix() {
-        return uriPrefix;
+        return (String) kp.get("uriPrefix");
     }
 
+    {
+        setFullPage(false);
+    }
     /**
      * Whether to capture the whole page, instead of only the part visible in the browser window
      * without scrolling.
      */
     public void setFullPage(boolean fullPage) {
-        this.fullPage = fullPage;
+        kp.put("fullPage", fullPage);
     }
 
     public boolean isFullPage() {
-        return fullPage;
+        return (Boolean) kp.get("fullPage");
     }
 
+    {
+        setMaxPageHeight(10000);
+    }
     /**
      * The height in pixels at which {@code fullPage} screenshots are cut off, before any scaling.
      * This limits the memory and WARC space used by very long pages, such as those that keep
      * loading more content as they're scrolled.
      */
     public void setMaxPageHeight(int maxPageHeight) {
-        this.maxPageHeight = maxPageHeight;
+        kp.put("maxPageHeight", maxPageHeight);
     }
 
     public int getMaxPageHeight() {
-        return maxPageHeight;
+        return (Integer) kp.get("maxPageHeight");
     }
 
+    {
+        setScaleToWidth(0);
+    }
     /**
      * The width in pixels to scale the screenshot down to, keeping its proportions. If 0, or
      * wider than the page, the screenshot isn't scaled.
      */
     public void setScaleToWidth(int scaleToWidth) {
-        this.scaleToWidth = scaleToWidth;
+        kp.put("scaleToWidth", scaleToWidth);
     }
 
     public int getScaleToWidth() {
-        return scaleToWidth;
+        return (Integer) kp.get("scaleToWidth");
     }
 
+    {
+        setFormat(Format.PNG);
+    }
     /**
      * The image format, {@code PNG} or {@code JPEG}. PNG is lossless. JPEG is smaller for pages
      * with photos, but blurs text.
      */
     public void setFormat(Format format) {
-        this.format = format;
+        kp.put("format", format);
     }
 
     public Format getFormat() {
-        return format;
+        return (Format) kp.get("format");
     }
 
+    {
+        setQuality(0.9);
+    }
     /**
      * The quality of {@code JPEG} screenshots, from 0 to 1. It has no effect on PNG images.
      */
     public void setQuality(double quality) {
-        this.quality = quality;
+        kp.put("quality", quality);
     }
 
     public double getQuality() {
-        return quality;
+        return (Double) kp.get("quality");
     }
 
     @Override
     public void run(Page page) {
+        Format format = getFormat();
         byte[] image;
-        if (scaleToWidth > 0) {
+        if (getScaleToWidth() > 0) {
             image = scaleDown(capture(page, Format.PNG));
         } else {
             image = capture(page, format);
         }
         page.curi().getAttachedResources().add(
-                new AttachedResource(uriPrefix, format.mediaType, image));
+                new AttachedResource(getUriPrefix(), format.mediaType, image));
     }
 
     private byte[] capture(Page page, Format format) {
-        Double quality = format.lossy ? this.quality : null;
-        return fullPage ? page.screenshotFullPage(format.mediaType, quality, maxPageHeight)
+        Double quality = format.lossy ? getQuality() : null;
+        return isFullPage()
+                ? page.screenshotFullPage(format.mediaType, quality, getMaxPageHeight())
                 : page.screenshot(format.mediaType, quality);
     }
 
     private byte[] scaleDown(byte[] screenshot) {
         try {
             BufferedImage source = ImageIO.read(new ByteArrayInputStream(screenshot));
-            int scaledWidth = Math.min(scaleToWidth, source.getWidth());
+            int scaledWidth = Math.min(getScaleToWidth(), source.getWidth());
             int scaledHeight = Math.max(1, Math.round(
                     (float) scaledWidth * source.getHeight() / source.getWidth()));
             return encode(ImageUtils.scaleDown(source, scaledWidth, scaledHeight));
@@ -172,12 +185,13 @@ public class ScreenshotBehavior implements Behavior {
     }
 
     private byte[] encode(BufferedImage image) throws IOException {
+        Format format = getFormat();
         ImageWriter writer = ImageIO.getImageWritersByMIMEType(format.mediaType).next();
         try {
             ImageWriteParam param = writer.getDefaultWriteParam();
             if (format.lossy) {
                 param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                param.setCompressionQuality((float) quality);
+                param.setCompressionQuality((float) getQuality());
             }
             var out = new ByteArrayOutputStream();
             try (var imageOut = new MemoryCacheImageOutputStream(out)) {

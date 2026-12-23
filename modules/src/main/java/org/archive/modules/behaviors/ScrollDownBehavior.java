@@ -22,22 +22,33 @@ package org.archive.modules.behaviors;
 /**
  * Scrolls the page down until it reaches the bottom (or until a timeout is reached).
  */
-public class ScrollDownBehavior implements Behavior {
-    private long timeout = 5000;
-    private int scrollInterval = 50;
-
+public class ScrollDownBehavior extends AbstractBehavior {
+    {
+        setTimeout(5000);
+    }
     /**
      * Maximum time to wait to reach the bottom of the page, in milliseconds.
      */
     public void setTimeout(long timeout) {
-        this.timeout = timeout;
+        kp.put("timeout", timeout);
     }
 
+    public long getTimeout() {
+        return (Long) kp.get("timeout");
+    }
+
+    {
+        setScrollInterval(50);
+    }
     /**
      * How many milliseconds to wait between each scroll step.
      */
     public void setScrollInterval(int scrollInterval) {
-        this.scrollInterval = scrollInterval;
+        kp.put("scrollInterval", scrollInterval);
+    }
+
+    public int getScrollInterval() {
+        return (Integer) kp.get("scrollInterval");
     }
 
     @Override
@@ -67,6 +78,6 @@ public class ScrollDownBehavior implements Behavior {
                     }
                 
                     scroll();
-                })}""", timeout, scrollInterval);
+                })}""", getTimeout(), getScrollInterval());
     }
 }

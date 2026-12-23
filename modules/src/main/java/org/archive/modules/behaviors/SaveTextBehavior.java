@@ -32,30 +32,33 @@ import java.nio.charset.StandardCharsets;
  * To include text that loads as the page is scrolled, put this after a {@link ScrollDownBehavior}
  * and a {@link ScrollToTopBehavior}.
  */
-public class SaveTextBehavior implements Behavior {
-    private String uriPrefix = "urn:text:";
-    private String excludeSelector = "nav, [role=navigation]";
-
+public class SaveTextBehavior extends AbstractBehavior {
+    {
+        setUriPrefix("urn:text:");
+    }
     /**
      * Put before the page's URL to make the resource record's URI. It must end with a colon.
      */
     public void setUriPrefix(String uriPrefix) {
-        this.uriPrefix = UriUtils.checkUriPrefix(uriPrefix);
+        kp.put("uriPrefix", UriUtils.checkUriPrefix(uriPrefix));
     }
 
     public String getUriPrefix() {
-        return uriPrefix;
+        return (String) kp.get("uriPrefix");
     }
 
+    {
+        setExcludeSelector("nav, [role=navigation]");
+    }
     /**
      * CSS selector for elements to leave out of the text, along with everything inside them.
      */
     public void setExcludeSelector(String excludeSelector) {
-        this.excludeSelector = excludeSelector;
+        kp.put("excludeSelector", excludeSelector);
     }
 
     public String getExcludeSelector() {
-        return excludeSelector;
+        return (String) kp.get("excludeSelector");
     }
 
     @Override
@@ -89,9 +92,9 @@ public class SaveTextBehavior implements Behavior {
 
                     visit(document.documentElement, true);
                     return text.replace(/ +/g, ' ').replace(/ ?\\n\\s*/g, '\\n').trim();
-                }""", excludeSelector);
+                }""", getExcludeSelector());
         if (text.isEmpty()) return;
-        page.curi().getAttachedResources().add(new AttachedResource(uriPrefix,
+        page.curi().getAttachedResources().add(new AttachedResource(getUriPrefix(),
                 "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8)));
     }
 }

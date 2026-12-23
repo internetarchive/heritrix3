@@ -31,18 +31,19 @@ import java.nio.charset.StandardCharsets;
  * To include content that loads as the page is scrolled, put this after a
  * {@link ScrollDownBehavior} and a {@link ScrollToTopBehavior}.
  */
-public class SaveDomBehavior implements Behavior {
-    private String uriPrefix = "urn:dom:";
-
+public class SaveDomBehavior extends AbstractBehavior {
+    {
+        setUriPrefix("urn:dom:");
+    }
     /**
      * Put before the page's URL to make the resource record's URI. It must end with a colon.
      */
     public void setUriPrefix(String uriPrefix) {
-        this.uriPrefix = UriUtils.checkUriPrefix(uriPrefix);
+        kp.put("uriPrefix", UriUtils.checkUriPrefix(uriPrefix));
     }
 
     public String getUriPrefix() {
-        return uriPrefix;
+        return (String) kp.get("uriPrefix");
     }
 
     @Override
@@ -68,7 +69,7 @@ public class SaveDomBehavior implements Behavior {
                     const content = root.getHTML({shadowRoots, serializableShadowRoots: true});
                     return doctype + startTag + content + '</html>';
                 }""");
-        page.curi().getAttachedResources().add(new AttachedResource(uriPrefix,
+        page.curi().getAttachedResources().add(new AttachedResource(getUriPrefix(),
                 "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8)));
     }
 }
