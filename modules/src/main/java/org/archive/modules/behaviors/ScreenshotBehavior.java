@@ -21,6 +21,7 @@ package org.archive.modules.behaviors;
 
 import org.archive.modules.AttachedResource;
 import org.archive.util.ImageUtils;
+import org.archive.util.UriUtils;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -73,11 +74,7 @@ public class ScreenshotBehavior implements Behavior {
      * {@code urn:thumbnail:}. Brozzler uses {@code screenshot:} and {@code thumbnail:}.
      */
     public void setUriPrefix(String uriPrefix) {
-        if (!uriPrefix.matches("[A-Za-z][A-Za-z0-9+.:_-]*:")) {
-            throw new IllegalArgumentException("Expected a uriPrefix like 'urn:view:' but got '"
-                    + uriPrefix + "'");
-        }
-        this.uriPrefix = uriPrefix;
+        this.uriPrefix = UriUtils.checkUriPrefix(uriPrefix);
     }
 
     public String getUriPrefix() {

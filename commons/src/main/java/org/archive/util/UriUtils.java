@@ -95,6 +95,21 @@ public class UriUtils {
         return TextUtils.matches("(?i)\\s*data:.*", candidate);
     }
 
+    /**
+     * Checks that a string can be put before a URL to make another URI, like {@code urn:view:}.
+     * It must start with a letter and end with a colon.
+     *
+     * @return the prefix, unchanged
+     * @throws IllegalArgumentException if the prefix isn't valid
+     */
+    public static String checkUriPrefix(String uriPrefix) {
+        if (!uriPrefix.matches("[A-Za-z][A-Za-z0-9+.:_-]*:")) {
+            throw new IllegalArgumentException("Expected a uriPrefix like 'urn:view:' but got '"
+                    + uriPrefix + "'");
+        }
+        return uriPrefix;
+    }
+
     // naive likely-uri test: 
     //    no '<' or '>' 
     //    at least one '.' or '/';

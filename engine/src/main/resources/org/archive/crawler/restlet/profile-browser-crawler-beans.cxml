@@ -353,6 +353,9 @@ http://example.example/example
           <property name="fullPage" value="true" />
          </bean>
          <bean class="org.archive.modules.behaviors.ScrollDownBehavior" />
+         <bean class="org.archive.modules.behaviors.ScrollToTopBehavior" />
+         <bean class="org.archive.modules.behaviors.SaveTextBehavior" />
+         <bean class="org.archive.modules.behaviors.SaveDomBehavior" />
          <bean class="org.archive.modules.behaviors.ExtractLinksBehavior" />
         </list>
        </property> -->

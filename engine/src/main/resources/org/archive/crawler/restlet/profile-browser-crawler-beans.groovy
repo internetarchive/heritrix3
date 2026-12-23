@@ -329,6 +329,9 @@ http://example.example/example
         //         new ScreenshotBehavior(uriPrefix: 'urn:thumbnail:', scaleToWidth: 640, format: 'JPEG'),
         //         new ScreenshotBehavior(uriPrefix: 'urn:fullPage:', fullPage: true),
         //         new ScrollDownBehavior(),
+        //         new ScrollToTopBehavior(),
+        //         new SaveTextBehavior(),
+        //         new SaveDomBehavior(),
         //         new ExtractLinksBehavior()
         // ]
         // executable = '/usr/bin/chromedriver'

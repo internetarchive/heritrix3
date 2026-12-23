@@ -608,6 +608,16 @@ ExtractLinksBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ExtractLinksBehavior
 
+SaveDomBehavior
+~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.SaveDomBehavior
+
+SaveTextBehavior
+~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.SaveTextBehavior
+
 ScreenshotBehavior
 ~~~~~~~~~~~~~~~~~~
 
