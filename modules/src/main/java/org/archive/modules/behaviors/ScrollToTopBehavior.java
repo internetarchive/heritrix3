@@ -30,7 +30,7 @@ public class ScrollToTopBehavior extends AbstractBehavior {
         page.awaitNetworkIdle();
         // Scroll without animation, even if the page asks for smooth scrolling, and give the page
         // a moment to react, such as by restoring a header it hides while scrolled.
-        page.evalPromise(/* language=JavaScript */ """
+        page.eval(/* language=JavaScript */ """
                 () => new Promise(resolve => {
                     window.scrollTo({top: 0, left: 0, behavior: "instant"});
                     setTimeout(resolve, 100);

@@ -8,6 +8,7 @@ import org.archive.modules.behaviors.PaginationBehavior;
 import org.archive.modules.behaviors.SaveDomBehavior;
 import org.archive.modules.behaviors.SaveTextBehavior;
 import org.archive.modules.behaviors.ScreenshotBehavior;
+import org.archive.modules.behaviors.ScriptBehavior;
 import org.archive.modules.behaviors.ScrollDownBehavior;
 import org.archive.modules.behaviors.ScrollToTopBehavior;
 import org.archive.modules.extractor.LinkContext;
@@ -17,6 +18,7 @@ import org.archive.modules.index.BdbCaptureIndex;
 import org.archive.modules.writer.WARCWriterChainProcessor;
 import org.archive.net.UURIFactory;
 import org.archive.spring.ConfigPath;
+import org.archive.spring.ConfigString;
 import org.archive.spring.KeyedProperties;
 import org.archive.url.URIException;
 import org.archive.util.Recorder;
@@ -250,6 +252,40 @@ class BrowserProcessorTest {
         }
     }
 
+    @Test
+    public void testScriptBehavior() throws IOException, InterruptedException {
+        var defaultBehaviors = browserProcessor.getBehaviors();
+        var inPage = script("log(pageVariable); // comment");
+        inPage.setSandbox(false);
+        String sleep = "await new Promise(resolve => setTimeout(resolve, 60000));";
+        var slow = script("document.body.append('slow ');" + sleep);
+        slow.setTimeout(500);
+        var slowInPage = script("log('slow in page');" + sleep);
+        slowInPage.setSandbox(false);
+        slowInPage.setTimeout(500);
+        browserProcessor.setBehaviors(List.of(
+                script("await new Promise(resolve => setTimeout(resolve, 100));"
+                        + "document.body.append(typeof log + ' '); // comment"),
+                script("throw new Error('oops')"),
+                slow, inPage, slowInPage,
+                script("document.body.append('last')"), new SaveTextBehavior()));
+        try {
+            CrawlURI crawlURI = newCrawlURI(baseUrl + "script");
+            fetcher.process(crawlURI);
+            browserProcessor.innerProcess(crawlURI);
+            assertEquals("undefined slow\npage variable\nslow in page\nlast", new String(
+                    crawlURI.getAttachedResources().get(0).body(), StandardCharsets.UTF_8));
+        } finally {
+            browserProcessor.setBehaviors(defaultBehaviors);
+        }
+    }
+
+    private static ScriptBehavior script(String script) {
+        var behavior = new ScriptBehavior();
+        behavior.setScript(new ConfigString(script));
+        return behavior;
+    }
+
     private static ScreenshotBehavior screenshot(String uriPrefix) {
         var behavior = new ScreenshotBehavior();
         behavior.setUriPrefix(uriPrefix);
@@ -272,7 +308,7 @@ class BrowserProcessorTest {
     public void testRangeRequests() throws IOException, InterruptedException {
         var defaultBehaviors = browserProcessor.getBehaviors();
         var results = new ArrayList<Object>();
-        browserProcessor.setBehaviors(List.of(page -> results.add(page.evalPromise("""
+        browserProcessor.setBehaviors(List.of(page -> results.add(page.eval("""
                 async () => {
                     const responses = [];
                     for (const range of ['bytes=0-3', 'bytes=6-']) {
@@ -526,8 +562,8 @@ class BrowserProcessorTest {
         var results = new ArrayList<List<Object>>();
         processor.setBehaviors(List.of(page -> results.add(List.of(
                 page.eval("() => getComputedStyle(document.body).color"),
-                page.evalPromise("() => fetch('/gzip').then(r => r.text())"),
-                page.evalPromise("""
+                page.eval("() => fetch('/gzip').then(r => r.text())"),
+                page.eval("""
                         async () => {
                             await fetch('/range.bin', {headers: {Range: 'bytes=0-'}}).then(r => r.text());
                             const r = await fetch('/range.bin', {headers: {Range: 'bytes=2-4'}, cache: 'no-store'});
@@ -759,6 +795,23 @@ class BrowserProcessorTest {
                         <style>html { scroll-behavior: smooth }</style>
                         <p>top</p>
                         <p style="margin-top: 3000px">bottom</p>""";
+                case "/script" -> {
+                    // user scripts should still work when the page only allows its own
+                    exchange.getResponseHeaders().add("Content-Security-Policy",
+                            "script-src 'nonce-test'");
+                    body = """
+                            <!DOCTYPE html>
+                            <script nonce=test>
+                                const pageVariable = 'page variable';
+                                function log(message) {
+                                    const p = document.createElement('p');
+                                    p.textContent = message;
+                                    document.body.append(p);
+                                }
+                            </script>
+                            <body>
+                            """;
+                }
                 case "/components" -> body = """
                         <!DOCTYPE html>
                         <html lang=fr>

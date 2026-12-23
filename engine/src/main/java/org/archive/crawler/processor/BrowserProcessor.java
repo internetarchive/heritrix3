@@ -1313,17 +1313,23 @@ public class BrowserProcessor extends Processor {
         /**
          * Evaluates JavaScript and returns the result as simple Java objects (numbers, strings, maps, lists).
          */
-        public <T> T eval(String script, Object... args) {
-            return callFunction(script, false, args);
+        @Override
+        public <T> T eval(String function, Object... args) {
+            return javaValue(webdriver().script()
+                    .callFunction(function, sandbox(), true, toLocalValues(args)));
+        }
+
+        private Script.ContextTarget sandbox() {
+            return new Script.ContextTarget(context(), "heritrix");
+        }
+
+        private static List<Script.LocalValue> toLocalValues(Object... args) {
+            if (args == null || args.length == 0) return null;
+            return Stream.of(args).map(Script.LocalValue::from).toList();
         }
 
         @SuppressWarnings("unchecked")
-        private <T> T callFunction(String script, boolean awaitPromise, Object... args) {
-            List<Script.LocalValue> argsLocal = null;
-            if (args != null && args.length > 0) {
-                argsLocal = Stream.of(args).map(Script.LocalValue::from).toList();
-            }
-            var result = webdriver().script().callFunction(script, scriptTarget(), awaitPromise, argsLocal);
+        private static <T> T javaValue(Script.EvaluateResult result) {
             if (result instanceof Script.EvaluateResultSuccess success) {
                 return (T) success.result().javaValue();
             } else if (result instanceof Script.EvaluateResultException failure) {
@@ -1333,13 +1339,30 @@ public class BrowserProcessor extends Processor {
             }
         }
 
-        private Script.ContextTarget scriptTarget() {
-            return new Script.ContextTarget(context(), "heritrix");
+        @Override
+        public <T> T eval(Duration timeout, String function, Object... args) {
+            return eval(sandbox(), timeout, function, args);
         }
 
         @Override
-        public <T> T evalPromise(String script, Object... args) {
-            return callFunction(script, true, args);
+        public <T> T evalUnsandboxed(Duration timeout, String function, Object... args) {
+            return eval(new Script.ContextTarget(context(), null), timeout, function, args);
+        }
+
+        private <T> T eval(Script.ContextTarget target, Duration timeout, String function, Object... args) {
+            var future = webdriver().script()
+                    .callFunctionAsync(function, target, true, toLocalValues(args));
+            try {
+                return javaValue(future.get(timeout.toMillis(), TimeUnit.MILLISECONDS));
+            } catch (TimeoutException e) {
+                throw new WebDriverTimeoutException("Script took more than " + timeout.toMillis() + " ms");
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof RuntimeException cause) throw cause;
+                throw new WebDriverException(e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new WebDriverException("Interrupted while running script");
+            }
         }
 
         @Override

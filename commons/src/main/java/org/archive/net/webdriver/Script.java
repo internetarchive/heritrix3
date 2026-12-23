@@ -22,6 +22,7 @@ package org.archive.net.webdriver;
 import org.springframework.cglib.core.Local;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 // https://www.w3.org/TR/webdriver-bidi/#module-script
@@ -40,6 +41,8 @@ public interface Script extends BiDiModule {
     }
 
     EvaluateResult callFunction(String functionDeclaration, Target target, boolean awaitPromise, List<LocalValue> arguments);
+
+    CompletableFuture<EvaluateResult> callFunctionAsync(String functionDeclaration, Target target, boolean awaitPromise, List<LocalValue> arguments);
 
     sealed interface EvaluateResult permits EvaluateResultSuccess, EvaluateResultException {
     }

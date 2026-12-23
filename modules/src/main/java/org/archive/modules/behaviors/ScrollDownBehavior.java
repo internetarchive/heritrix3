@@ -53,7 +53,7 @@ public class ScrollDownBehavior extends AbstractBehavior {
 
     @Override
     public void run(Page page) {
-        page.evalPromise(/* language=JavaScript */ """
+        page.eval(/* language=JavaScript */ """
                 (timeout, scrollInterval) => {
                 return new Promise((doneCallback, reject) => {
                     const startTime = Date.now();
