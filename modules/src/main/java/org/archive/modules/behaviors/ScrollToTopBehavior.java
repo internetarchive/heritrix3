@@ -24,7 +24,7 @@ package org.archive.modules.behaviors;
  * scrolls back to the top. Use this before a {@link ScreenshotBehavior} that comes after
  * behaviors which scroll the page.
  */
-public class ScrollToTopBehavior implements Behavior {
+public class ScrollToTopBehavior extends AbstractBehavior {
     @Override
     public void run(Page page) {
         page.awaitNetworkIdle();

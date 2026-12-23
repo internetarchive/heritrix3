@@ -17,6 +17,7 @@ import org.archive.modules.index.BdbCaptureIndex;
 import org.archive.modules.writer.WARCWriterChainProcessor;
 import org.archive.net.UURIFactory;
 import org.archive.spring.ConfigPath;
+import org.archive.spring.KeyedProperties;
 import org.archive.url.URIException;
 import org.archive.util.Recorder;
 import org.eclipse.jetty.proxy.ProxyHandler;
@@ -217,6 +218,33 @@ class BrowserProcessorTest {
             assertTrue(html.contains("<p>caf\u00e9</p>"), html);
             assertTrue(html.contains("<template shadowrootmode=\"open\"><p>inner shadow</p>"), html);
             assertTrue(html.contains("<template shadowrootmode=\"closed\""), html);
+        } finally {
+            browserProcessor.setBehaviors(defaultBehaviors);
+        }
+    }
+
+    @Test
+    public void testSheetEnablesBehavior() throws IOException, InterruptedException {
+        var defaultBehaviors = browserProcessor.getBehaviors();
+        var saveText = new SaveTextBehavior();
+        saveText.setEnabled(false);
+        saveText.getKeyedProperties().addExternalPath("saveText");
+        browserProcessor.setBehaviors(List.of(saveText));
+        try {
+            CrawlURI normal = newCrawlURI(baseUrl + "components");
+            fetcher.process(normal);
+            browserProcessor.innerProcess(normal);
+            assertEquals(List.of(), normal.getAttachedResources());
+
+            CrawlURI overridden = newCrawlURI(baseUrl + "components");
+            overridden.setOverlayMapsSource(name -> Map.of("saveText.enabled", true,
+                    "saveText.excludeSelector", "p, details"));
+            overridden.getOverlayNames().add("sheet");
+            fetcher.process(overridden);
+            KeyedProperties.withOverridesDo(overridden,
+                    () -> browserProcessor.innerProcess(overridden));
+            assertEquals("menu\nmenu", new String(
+                    overridden.getAttachedResources().get(0).body(), StandardCharsets.UTF_8));
         } finally {
             browserProcessor.setBehaviors(defaultBehaviors);
         }

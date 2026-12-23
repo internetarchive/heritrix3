@@ -342,6 +342,7 @@ public class BrowserProcessor extends Processor {
             }
 
             for (Behavior behavior : behaviors) {
+                if (!behavior.getEnabled()) continue;
                 try {
                     behavior.run(page);
                 } catch (WebDriverException e) {

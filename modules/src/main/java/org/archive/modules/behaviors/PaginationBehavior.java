@@ -25,39 +25,57 @@ import java.util.concurrent.atomic.AtomicLong;
  * Repeatedly clicks a "next page" button to step through paginated content,
  * extracting links after each click. Use as a replacement for ExtractLinksBehavior.
  */
-public class PaginationBehavior implements Behavior {
+public class PaginationBehavior extends AbstractBehavior {
     private final ExtractLinksBehavior extractLinks = new ExtractLinksBehavior();
     private final AtomicLong pagesClicked = new AtomicLong();
-    private String selector = "button[title=\"Next\"]";
-    private int maxPages = 100;
-    private long loadTimeout = 5000;
 
+    {
+        setSelector("button[title=\"Next\"]");
+    }
     /**
      * CSS selector for the next-page button.
      */
     public void setSelector(String selector) {
-        this.selector = selector;
+        kp.put("selector", selector);
     }
 
+    public String getSelector() {
+        return (String) kp.get("selector");
+    }
+
+    {
+        setMaxPages(100);
+    }
     /**
      * Maximum number of times to click the next-page button.
      */
     public void setMaxPages(int maxPages) {
-        this.maxPages = maxPages;
+        kp.put("maxPages", maxPages);
     }
 
+    public int getMaxPages() {
+        return (Integer) kp.get("maxPages");
+    }
+
+    {
+        setLoadTimeout(5000);
+    }
     /**
      * Maximum time to wait for the page to change after each click, in milliseconds.
      */
     public void setLoadTimeout(long loadTimeout) {
-        this.loadTimeout = loadTimeout;
+        kp.put("loadTimeout", loadTimeout);
+    }
+
+    public long getLoadTimeout() {
+        return (Long) kp.get("loadTimeout");
     }
 
     @Override
     public void run(Page page) {
         extractLinks.run(page); // links on the initial page
 
-        for (int i = 0; i < maxPages; i++) {
+        for (int i = 0; i < getMaxPages(); i++) {
             // click the next-page button, then wait for the DOM to change (or give up after loadTimeout)
             Boolean clicked = page.evalPromise(/* language=JavaScript */ """
                     (selector, timeout) => new Promise(resolve => {
@@ -76,7 +94,7 @@ public class PaginationBehavior implements Behavior {
                             resolve(true);
                         }, timeout);
                         button.click();
-                    })""", selector, loadTimeout);
+                    })""", getSelector(), getLoadTimeout());
             if (!Boolean.TRUE.equals(clicked)) break;
             pagesClicked.incrementAndGet();
 
@@ -86,6 +104,6 @@ public class PaginationBehavior implements Behavior {
 
     @Override
     public String report() {
-        return Behavior.super.report() + "    Pages clicked: " + pagesClicked.get() + "\n";
+        return super.report() + "    Pages clicked: " + pagesClicked.get() + "\n";
     }
 }
