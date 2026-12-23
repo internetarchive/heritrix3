@@ -34,6 +34,28 @@ public interface Page {
     <T> T evalPromise(String script, Object... args);
 
     /**
+     * Takes a screenshot of the viewport.
+     *
+     * @param mediaType the image format, {@code image/png} or {@code image/jpeg}
+     * @param quality the quality of lossy formats from 0 to 1, or null for the browser's
+     *                default
+     */
+    byte[] screenshot(String mediaType, Double quality);
+
+    /**
+     * Takes a screenshot of the whole page, cut off at {@code maxHeight} pixels.
+     */
+    byte[] screenshotFullPage(String mediaType, Double quality, int maxHeight);
+
+    /**
+     * Waits until the page has made no network requests for a short period, giving requests
+     * that scripts start after a delay time to begin.
+     *
+     * @return false if the page was still making requests when the wait timed out
+     */
+    boolean awaitNetworkIdle();
+
+    /**
      * Logs a link found on the page that couldn't be parsed.
      */
     void logUriError(URIException e, String link);

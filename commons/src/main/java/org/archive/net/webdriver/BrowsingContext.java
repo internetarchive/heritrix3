@@ -32,9 +32,29 @@ public interface BrowsingContext extends BiDiModule {
 
     CompletableFuture<GetTreeResult> getTreeAsync(long maxDepth);
 
+    CaptureScreenshotResult captureScreenshot(Context context, Origin origin, ImageFormat format,
+            BoxClipRectangle clip);
+
+    void setViewport(Context context, Viewport viewport, Double devicePixelRatio);
+
     enum CreateType {tab, window}
 
+    enum Origin {viewport, document}
+
     enum ReadinessState {none, interactive, complete}
+
+    record CaptureScreenshotResult(String data) {
+    }
+
+    record Viewport(int width, int height) {
+    }
+
+    record ImageFormat(String type, Double quality) {
+    }
+
+    @BiDiJson.TypeName("box")
+    record BoxClipRectangle(double x, double y, double width, double height) {
+    }
 
     record CreateResult(Context context) {
     }

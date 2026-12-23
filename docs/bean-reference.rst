@@ -608,10 +608,20 @@ ExtractLinksBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ExtractLinksBehavior
 
+ScreenshotBehavior
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.ScreenshotBehavior
+
 ScrollDownBehavior
 ~~~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.modules.behaviors.ScrollDownBehavior
+
+ScrollToTopBehavior
+~~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.ScrollToTopBehavior
 
 Miscellaneous Processors
 ------------------------
@@ -751,6 +761,11 @@ WARCWriterChainProcessor
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. bean-doc:: org.archive.modules.writer.WARCWriterChainProcessor
+
+AttachedResourceRecordBuilder
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. bean-doc:: org.archive.modules.warc.AttachedResourceRecordBuilder
 
 DnsResponseRecordBuilder
 ^^^^^^^^^^^^^^^^^^^^^^^^

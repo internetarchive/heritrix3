@@ -1054,6 +1054,10 @@ After the page finishes loading, ``BrowserProcessor`` can run a set of behaviors
 - ``ScrollDownBehavior`` scrolls down to the bottom of the page so that lazy-loaded content loads.
 - ``PaginationBehavior`` repeatedly clicks a "next page" button, found with the CSS selector set by ``selector``, and
   extracts links after each click. Use it instead of ``ExtractLinksBehavior``.
+- ``ScreenshotBehavior`` takes a screenshot of the page and writes it to the WARC file as a resource record. Add one for
+  each screenshot you want, such as a thumbnail and the full page, with a different ``uriPrefix``.
+- ``ScrollToTopBehavior`` waits for lazy-loaded content to finish loading and scrolls back to the top. List it before a
+  ``ScreenshotBehavior`` that comes after ``ScrollDownBehavior``.
 
 Behaviors run in the order they're listed:
 

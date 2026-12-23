@@ -22,6 +22,7 @@ import org.archive.modules.warc.FtpResponseRecordBuilder;
 import org.archive.modules.warc.HttpRequestRecordBuilder;
 import org.archive.modules.warc.HttpResponseRecordBuilder;
 import org.archive.modules.warc.MetadataRecordBuilder;
+import org.archive.modules.warc.AttachedResourceRecordBuilder;
 import org.archive.modules.warc.RevisitRecordBuilder;
 import org.archive.modules.warc.WARCRecordBuilder;
 import org.archive.modules.warc.WhoisResponseRecordBuilder;
@@ -46,6 +47,7 @@ import org.json.JSONObject;
  *     &lt;bean class="org.archive.modules.warc.RevisitRecordBuilder"/&gt;
  *     &lt;bean class="org.archive.modules.warc.HttpRequestRecordBuilder"/&gt;
  *     &lt;bean class="org.archive.modules.warc.MetadataRecordBuilder"/&gt;
+ *     &lt;bean class="org.archive.modules.warc.AttachedResourceRecordBuilder"/&gt;
  *    &lt;/list&gt;
  *   &lt;/property&gt;
  * </pre>
@@ -69,7 +71,8 @@ public class WARCWriterChainProcessor extends BaseWARCWriterProcessor implements
                 new FtpResponseRecordBuilder(),
                 new RevisitRecordBuilder(),
                 new HttpRequestRecordBuilder(),
-                new MetadataRecordBuilder()));
+                new MetadataRecordBuilder(),
+                new AttachedResourceRecordBuilder()));
     }
     @SuppressWarnings("unchecked")
     public List<? extends WARCRecordBuilder> getChain() {
@@ -161,8 +164,7 @@ public class WARCWriterChainProcessor extends BaseWARCWriterProcessor implements
         URI concurrentTo = null;
         for (WARCRecordBuilder recordBuilder: getChain()) {
             if (recordBuilder.shouldBuildRecord(curi)) {
-                WARCRecordInfo record = recordBuilder.buildRecord(curi, concurrentTo);
-                if (record != null) {
+                for (WARCRecordInfo record : recordBuilder.buildRecords(curi, concurrentTo)) {
                     record.setWARCFileOffset(writer.getPosition());
                     writer.writeRecord(record);
                     record.setWARCFilename(writer.getFilenameWithoutOccupiedSuffix());

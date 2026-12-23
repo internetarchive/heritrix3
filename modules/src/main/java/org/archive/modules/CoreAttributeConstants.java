@@ -64,6 +64,9 @@ public interface CoreAttributeConstants {
      * separated by commas */
     public static String A_ANNOTATIONS = "annotations";
 
+    /** screenshots and other content to write to the WARC file alongside the capture */
+    public static final String A_ATTACHED_RESOURCES = "attached-resources";
+
     public static String A_PREREQUISITE_URI = "prerequisite-uri";
     public static String A_DISTANCE_FROM_SEED = "distance-from-seed";
     public static String A_HTML_BASE = "html-base-href";

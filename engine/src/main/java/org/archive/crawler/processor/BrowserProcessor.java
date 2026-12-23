@@ -116,6 +116,8 @@ public class BrowserProcessor extends Processor {
             // disable downloads by setting to something that can't be created as a directory
             "browser.download.dir", "/dev/null",
             "browser.download.folderList", 2,
+            // stop scrollbars taking up part of the viewport width
+            "ui.useOverlayScrollbars", 1,
             // Firefox 153 ESR on Linux kills tabs' content processes mid-load with site isolation on
             "fission.autostart", false);
     // Firefox doesn't seem to allow setting prefs via capabilities with bidi
@@ -144,6 +146,8 @@ public class BrowserProcessor extends Processor {
     protected String executable;
     protected List<String> options = List.of("--headless");
     protected int concurrency = 20;
+    protected int viewportWidth = 1920;
+    protected int viewportHeight = 1080;
     protected List<?> browsers = List.of("local");
     protected int minBrowsers = 1;
     protected int browserIdleTimeoutSeconds = 300;
@@ -310,6 +314,9 @@ public class BrowserProcessor extends Processor {
             pages.put(pageId, page);
             pageIdsByContext.put(tab, pageId);
             interceptRequests(driver, tab);
+            driver.browsingContext().setViewport(tab,
+                    new BrowsingContext.Viewport(viewportWidth, viewportHeight), 1.0);
+            curi.getAttachedResources().clear();
             BrowsingContext.NavigateResult navigation;
 
             try {
@@ -346,13 +353,9 @@ public class BrowserProcessor extends Processor {
             }
 
             // Wait for requests the behaviors triggered, such as lazy-loaded images
-            if (!behaviors.isEmpty()) {
-                page.networkActivity().restartIdlePeriod();
-                if (!page.networkActivity().awaitIdleFor(Duration.ofMillis(500),
-                        Duration.ofSeconds(30))) {
-                    logger.log(System.Logger.Level.DEBUG,
-                            "Timed out waiting network activity to stop after behaviors on {0}", curi);
-                }
+            if (!behaviors.isEmpty() && !page.awaitNetworkIdle()) {
+                logger.log(System.Logger.Level.DEBUG,
+                        "Timed out waiting network activity to stop after behaviors on {0}", curi);
             }
 
             curi.getAnnotations().add("browser");
@@ -687,6 +690,28 @@ public class BrowserProcessor extends Processor {
      */
     public void setConcurrency(int concurrency) {
         this.concurrency = concurrency;
+    }
+
+    public int getViewportWidth() {
+        return viewportWidth;
+    }
+
+    /**
+     * Width in pixels of the browser window.
+     */
+    public void setViewportWidth(int viewportWidth) {
+        this.viewportWidth = viewportWidth;
+    }
+
+    public int getViewportHeight() {
+        return viewportHeight;
+    }
+
+    /**
+     * Height in pixels of the browser window.
+     */
+    public void setViewportHeight(int viewportHeight) {
+        this.viewportHeight = viewportHeight;
     }
 
     public int getMinBrowsers() {
@@ -1193,6 +1218,7 @@ public class BrowserProcessor extends Processor {
                     "proxy", new Session.ProxyConfiguration("manual", proxyAddress, proxyAddress));
             var chromeArgs = new ArrayList<>(options());
             chromeArgs.add("proxy-bypass-list=<-loopback>");
+            chromeArgs.add("hide-scrollbars");
             String browserName = ((GridBrowser) config).getBrowserName();
             // no catch-all, as Grid may prefer it over the others
             var firstMatch = new ArrayList<Map<String,Object>>();
@@ -1243,7 +1269,7 @@ public class BrowserProcessor extends Processor {
                     Map.of("browserName", "chrome",
                             "goog:chromeOptions", Map.of(
                                     "args", List.of("headless=new", "user-data-dir=" + profileDir,
-                                            "proxy-bypass-list=<-loopback>"),
+                                            "proxy-bypass-list=<-loopback>", "hide-scrollbars"),
                                     "prefs", Map.of("download_restrictions", 3))),
                     // Fallback for other browsers
                     Map.of()
@@ -1313,6 +1339,38 @@ public class BrowserProcessor extends Processor {
         @Override
         public <T> T evalPromise(String script, Object... args) {
             return callFunction(script, true, args);
+        }
+
+        @Override
+        public byte[] screenshot(String mediaType, Double quality) {
+            return captureScreenshot(BrowsingContext.Origin.viewport, mediaType, quality, null);
+        }
+
+        @Override
+        public byte[] screenshotFullPage(String mediaType, Double quality, int maxHeight) {
+            // the browser trims the clip to the page's width
+            var clip = new BrowsingContext.BoxClipRectangle(0, 0, Integer.MAX_VALUE, maxHeight);
+            return captureScreenshot(BrowsingContext.Origin.document, mediaType, quality, clip);
+        }
+
+        private byte[] captureScreenshot(BrowsingContext.Origin origin, String mediaType,
+                                         Double quality, BrowsingContext.BoxClipRectangle clip) {
+            var format = new BrowsingContext.ImageFormat(mediaType, quality);
+            String data = webdriver().browsingContext()
+                    .captureScreenshot(context(), origin, format, clip).data();
+            return Base64.getDecoder().decode(data);
+        }
+
+        @Override
+        public boolean awaitNetworkIdle() {
+            networkActivity().restartIdlePeriod();
+            try {
+                return networkActivity().awaitIdleFor(Duration.ofMillis(500),
+                        Duration.ofSeconds(30));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
 
         @Override

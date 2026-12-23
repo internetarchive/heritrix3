@@ -382,7 +382,8 @@ http://example.example/example
             new org.archive.modules.warc.FtpResponseRecordBuilder(),
             new org.archive.modules.warc.RevisitRecordBuilder(),
             new org.archive.modules.warc.HttpRequestRecordBuilder(),
-            new org.archive.modules.warc.MetadataRecordBuilder()
+            new org.archive.modules.warc.MetadataRecordBuilder(),
+            new org.archive.modules.warc.AttachedResourceRecordBuilder()
         ]
         */
     }
