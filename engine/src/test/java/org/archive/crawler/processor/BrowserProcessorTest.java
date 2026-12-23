@@ -272,7 +272,7 @@ class BrowserProcessorTest {
     public void testRangeRequests() throws IOException, InterruptedException {
         var defaultBehaviors = browserProcessor.getBehaviors();
         var results = new ArrayList<Object>();
-        browserProcessor.setBehaviors(List.of(page -> results.add(page.evalPromise("""
+        browserProcessor.setBehaviors(List.of(page -> results.add(page.eval("""
                 async () => {
                     const responses = [];
                     for (const range of ['bytes=0-3', 'bytes=6-']) {
@@ -526,8 +526,8 @@ class BrowserProcessorTest {
         var results = new ArrayList<List<Object>>();
         processor.setBehaviors(List.of(page -> results.add(List.of(
                 page.eval("() => getComputedStyle(document.body).color"),
-                page.evalPromise("() => fetch('/gzip').then(r => r.text())"),
-                page.evalPromise("""
+                page.eval("() => fetch('/gzip').then(r => r.text())"),
+                page.eval("""
                         async () => {
                             await fetch('/range.bin', {headers: {Range: 'bytes=0-'}}).then(r => r.text());
                             const r = await fetch('/range.bin', {headers: {Range: 'bytes=2-4'}, cache: 'no-store'});

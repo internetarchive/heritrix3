@@ -77,7 +77,7 @@ public class PaginationBehavior extends AbstractBehavior {
 
         for (int i = 0; i < getMaxPages(); i++) {
             // click the next-page button, then wait for the DOM to change (or give up after loadTimeout)
-            Boolean clicked = page.evalPromise(/* language=JavaScript */ """
+            Boolean clicked = page.eval(/* language=JavaScript */ """
                     (selector, timeout) => new Promise(resolve => {
                         const button = document.querySelector(selector);
                         if (!button || button.disabled) {

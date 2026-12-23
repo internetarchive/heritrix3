@@ -52,12 +52,7 @@ class FakePage implements Page {
     }
 
     @Override
-    public <T> T eval(String script, Object... args) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public <T> T evalPromise(String script, Object... args) {
+    public <T> T eval(String function, Object... args) {
         throw new UnsupportedOperationException();
     }
 

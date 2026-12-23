@@ -1313,17 +1313,14 @@ public class BrowserProcessor extends Processor {
         /**
          * Evaluates JavaScript and returns the result as simple Java objects (numbers, strings, maps, lists).
          */
-        public <T> T eval(String script, Object... args) {
-            return callFunction(script, false, args);
-        }
-
+        @Override
         @SuppressWarnings("unchecked")
-        private <T> T callFunction(String script, boolean awaitPromise, Object... args) {
+        public <T> T eval(String function, Object... args) {
             List<Script.LocalValue> argsLocal = null;
             if (args != null && args.length > 0) {
                 argsLocal = Stream.of(args).map(Script.LocalValue::from).toList();
             }
-            var result = webdriver().script().callFunction(script, scriptTarget(), awaitPromise, argsLocal);
+            var result = webdriver().script().callFunction(function, scriptTarget(), true, argsLocal);
             if (result instanceof Script.EvaluateResultSuccess success) {
                 return (T) success.result().javaValue();
             } else if (result instanceof Script.EvaluateResultException failure) {
@@ -1335,11 +1332,6 @@ public class BrowserProcessor extends Processor {
 
         private Script.ContextTarget scriptTarget() {
             return new Script.ContextTarget(context(), "heritrix");
-        }
-
-        @Override
-        public <T> T evalPromise(String script, Object... args) {
-            return callFunction(script, true, args);
         }
 
         @Override

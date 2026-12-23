@@ -29,9 +29,21 @@ import org.archive.url.URIException;
 public interface Page {
     CrawlURI curi();
 
-    <T> T eval(String script, Object... args);
+    /**
+     * Evaluates a JavaScript function and returns its result. For example,
+     * {@code page.eval("(a, b) => a + b", 1, 2)} returns 3. If the function returns a promise,
+     * waits for the result. The function is sandboxed: it can use the page's DOM, but not the
+     * variables defined by the page's own scripts.
+     */
+    <T> T eval(String function, Object... args);
 
-    <T> T evalPromise(String script, Object... args);
+    /**
+     * @deprecated {@link #eval} waits for promises too
+     */
+    @Deprecated
+    default <T> T evalPromise(String function, Object... args) {
+        return eval(function, args);
+    }
 
     /**
      * Takes a screenshot of the viewport.
