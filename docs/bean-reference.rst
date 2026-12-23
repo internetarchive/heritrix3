@@ -608,6 +608,11 @@ ExtractLinksBehavior
 
 .. bean-doc:: org.archive.modules.behaviors.ExtractLinksBehavior
 
+PaginationBehavior
+~~~~~~~~~~~~~~~~~~
+
+.. bean-doc:: org.archive.modules.behaviors.PaginationBehavior
+
 SaveDomBehavior
 ~~~~~~~~~~~~~~~
 
